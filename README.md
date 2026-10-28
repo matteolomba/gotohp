@@ -10,6 +10,7 @@ Unofficial Google Photos Desktop GUI Client
 - Real-time upload progress tracking
 - Configurable upload threads
 - Individual files or directories uploads, with optional recursive scanning
+- Pairs RAW and JPEG files with the same filename stem in the same folder (enabled by default)
 - Skips files already present in your account
 - CLI mode
 - Configurable, persistent upload settings (stored in "%system config path%/gotohp/gotohp.config")  
@@ -36,6 +37,12 @@ The CLI shares the config file with the GUI, but reads only the stored credentia
 Run `gotohp-cli help` or `gotohp-cli upload --help` for all commands and options.
 
 The GUI binary runs the same CLI when given a command, e.g. `gotohp upload ...`.
+
+## RAW + JPEG pairing
+
+A RAW file and a JPEG that share a directory and a case-insensitive filename stem are uploaded as one item. The JPEG is the display primary; the RAW is uploaded alongside it with the same capture timestamp so Google Photos receives one shot instead of two unrelated files. Both components are checked for duplicates, and **Delete from host** removes both only after the pair succeeds.
+
+Pairing is enabled by default. Disable it with the **Pair RAW + JPEG** setting or `--pair-raw-jpeg=false`. Recognized RAW extensions include `.nef`, `.dng`, `.cr2`, `.cr3`, `.arw`, `.orf`, `.raf`, `.rw2`, `.pef` and `.sr2`.
 
 ## Sign in
 

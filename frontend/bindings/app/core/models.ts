@@ -231,6 +231,7 @@ export class Preferences {
     "recursive": boolean;
     "forceUpload": boolean;
     "pairLivePhotos": boolean;
+    "pairRawJpeg": boolean;
     "skipIncompleteLivePhotos": boolean;
     "updateExistingPhotosToLive": boolean;
     "uploadThreads": number;
@@ -264,6 +265,9 @@ export class Preferences {
         }
         if (!("pairLivePhotos" in $$source)) {
             this["pairLivePhotos"] = false;
+        }
+        if (!("pairRawJpeg" in $$source)) {
+            this["pairRawJpeg"] = false;
         }
         if (!("skipIncompleteLivePhotos" in $$source)) {
             this["skipIncompleteLivePhotos"] = false;

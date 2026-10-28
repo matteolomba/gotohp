@@ -26,6 +26,7 @@ interface Settings {
     recursive: boolean
     forceUpload: boolean
     pairLivePhotos: boolean
+    pairRawJpeg: boolean
     skipIncompleteLivePhotos: boolean
     updateExistingPhotosToLive: boolean
     deleteFromHost: boolean
@@ -43,6 +44,7 @@ const settings = ref<Settings>({
     recursive: false,
     forceUpload: false,
     pairLivePhotos: false,
+    pairRawJpeg: true,
     skipIncompleteLivePhotos: true,
     updateExistingPhotosToLive: false,
     deleteFromHost: false,
@@ -67,6 +69,7 @@ onMounted(async () => {
             recursive: config.recursive || false,
             forceUpload: config.forceUpload || false,
             pairLivePhotos: config.pairLivePhotos || false,
+            pairRawJpeg: config.pairRawJpeg ?? true,
             skipIncompleteLivePhotos: config.skipIncompleteLivePhotos ?? true,
             updateExistingPhotosToLive: config.updateExistingPhotosToLive || false,
             deleteFromHost: config.deleteFromHost || false,
@@ -114,6 +117,11 @@ watch(() => settings.value.pairLivePhotos, async (newValue) => {
         settings.value.skipIncompleteLivePhotos = true
         await ConfigManager.SetSkipIncompleteLivePhotos(true)
     }
+})
+
+watch(() => settings.value.pairRawJpeg, async (newValue) => {
+    if (isHydrating.value) return
+    await ConfigManager.SetPairRawJpeg(newValue)
 })
 
 watch(() => settings.value.skipIncompleteLivePhotos, async (newValue) => {
@@ -220,13 +228,43 @@ watch(() => settings.value.uploadThreads, async (newValue) => {
             </button>
           </TooltipTrigger>
           <TooltipContent class="max-w-72">
-            Applies to single files. Live Photo pairs always check both components for duplicates.
+            Applies to single files. Paired uploads always check both components for duplicates.
           </TooltipContent>
         </Tooltip>
       </div>
       <Switch
         id="force-upload"
         v-model="settings.forceUpload"
+      />
+    </div>
+    <div class="flex items-center justify-between">
+      <div
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 pr-4"
+        @click.self="toggleSetting('pairRawJpeg')"
+      >
+        <Label
+          for="pair-raw-jpeg"
+          class="cursor-pointer"
+        >Pair RAW + JPEG</Label>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-label="About Pair RAW + JPEG"
+            >
+              <Info class="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent class="max-w-72">
+            Match a camera RAW file with a JPEG of the same filename in the same folder and upload
+            them as one item. The JPEG is the visible photo and the RAW stays available alongside it.
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <Switch
+        id="pair-raw-jpeg"
+        v-model="settings.pairRawJpeg"
       />
     </div>
     <div class="flex items-center justify-between">

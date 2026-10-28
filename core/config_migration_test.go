@@ -37,6 +37,9 @@ func TestLoadConfigMigratesLegacyFlatLayout(t *testing.T) {
 	if p.Proxy != "http://proxy.example" || p.UploadThreads != 7 || !p.Recursive || p.SkipIncompleteLivePhotos {
 		t.Fatalf("preferences not migrated: %+v", p)
 	}
+	if !p.PairRawJpeg {
+		t.Fatalf("pair_raw_jpeg default lost during migration: %+v", p)
+	}
 
 	saved, err := os.ReadFile(path)
 	if err != nil {
@@ -57,6 +60,41 @@ func TestLoadConfigMigratesLegacyFlatLayout(t *testing.T) {
 	}
 	if again := (&ConfigManager{}).GetConfig(); !reflect.DeepEqual(again, got) {
 		t.Fatalf("second load differs:\n%+v\n%+v", again, got)
+	}
+}
+
+func TestLoadConfigPairRawJpegDefaultAndOverride(t *testing.T) {
+	restoreConfigGlobals(t)
+
+	cases := []struct {
+		name     string
+		contents string
+		want     bool
+	}{
+		{
+			name:     "missing key defaults on",
+			contents: "preferences:\n  upload_threads: 5\n",
+			want:     true,
+		},
+		{
+			name:     "explicit false is preserved",
+			contents: "preferences:\n  upload_threads: 5\n  pair_raw_jpeg: false\n",
+			want:     false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "gotohp.config")
+			if err := os.WriteFile(path, []byte(tc.contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := LoadConfig(path); err != nil {
+				t.Fatalf("LoadConfig: %v", err)
+			}
+			if got := (&ConfigManager{}).GetConfig().Preferences.PairRawJpeg; got != tc.want {
+				t.Fatalf("PairRawJpeg = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

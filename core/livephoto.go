@@ -13,6 +13,7 @@ type UploadWorkKind string
 const (
 	UploadWorkSingle    UploadWorkKind = "single"
 	UploadWorkLivePhoto UploadWorkKind = "live-photo"
+	UploadWorkRawJpeg   UploadWorkKind = "raw-jpeg"
 )
 
 type SingleMedia struct {
@@ -29,6 +30,7 @@ type UploadWorkItem struct {
 	Kind      UploadWorkKind
 	Single    *SingleMedia
 	LivePhoto *LivePhotoPair
+	RawJpeg   *RawJpegPair
 }
 
 type PreflightWarning struct {
@@ -39,6 +41,7 @@ type PreflightWarning struct {
 
 type LivePhotoClassificationOptions struct {
 	Enabled             bool
+	PairRawJpeg         bool
 	SkipIncomplete      bool
 	IgnoreAppleMetadata bool
 	Cancelled           func() bool
@@ -69,10 +72,20 @@ type livePhotoCandidates struct {
 	videos []indexedLivePhotoMedia
 }
 
-// ClassifyUploadWork normally pairs files by their embedded Apple content
+// ClassifyUploadWork pairs Live Photo components first, then correlates the
+// remaining single files into RAW+JPEG pairs when that option is enabled.
+func ClassifyUploadWork(paths []string, options LivePhotoClassificationOptions, reader LivePhotoMetadataReader) ([]UploadWorkItem, []PreflightWarning) {
+	work, warnings := classifyLivePhotoWork(paths, options, reader)
+	if !options.PairRawJpeg {
+		return work, warnings
+	}
+	return pairRawJpegWork(work, options, warnings)
+}
+
+// classifyLivePhotoWork normally pairs files by their embedded Apple content
 // identifier. The explicit CLI override uses case-insensitive filename stems;
 // it remains one-to-one and still requires valid Live Photo video timing data.
-func ClassifyUploadWork(paths []string, options LivePhotoClassificationOptions, reader LivePhotoMetadataReader) ([]UploadWorkItem, []PreflightWarning) {
+func classifyLivePhotoWork(paths []string, options LivePhotoClassificationOptions, reader LivePhotoMetadataReader) ([]UploadWorkItem, []PreflightWarning) {
 	if !options.Enabled {
 		work := make([]UploadWorkItem, 0, len(paths))
 		for _, path := range paths {
@@ -254,11 +267,7 @@ func livePhotoCandidateType(path string) string {
 }
 
 func livePhotoFilenameMatchKey(path string) string {
-	cleanPath := filepath.Clean(path)
-	directory := filepath.Dir(cleanPath)
-	baseName := filepath.Base(cleanPath)
-	stem := strings.ToLower(strings.TrimSuffix(baseName, filepath.Ext(baseName)))
-	return filepath.Join(directory, stem)
+	return filenameStemMatchKey(path)
 }
 
 func candidatesForIdentifier(candidatesByIdentifier map[string]*livePhotoCandidates, identifier string) *livePhotoCandidates {

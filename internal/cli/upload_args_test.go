@@ -137,7 +137,7 @@ preferences:
 	}
 	dir := uploadFilterFixture(t)
 	opts, paths := parsedUploadOptions(t, dir)
-	want := core.UploadOptions{Threads: 3, SkipIncompleteLivePhotos: true}
+	want := core.UploadOptions{Threads: 3, PairRawJpeg: true, SkipIncompleteLivePhotos: true}
 	if !reflect.DeepEqual(opts, want) {
 		t.Fatalf("CLI defaults inherited GUI settings: got %+v, want %+v", opts, want)
 	}
@@ -160,7 +160,7 @@ func TestUploadFlagsPropagateToRunOptions(t *testing.T) {
 		},
 		Recursive: true, Threads: 7, ForceUpload: true, DeleteFromHost: true,
 		DisableUnsupportedFilesFilter: true, SetDateFromFilename: true, ExcludePattern: "excluded",
-		PairLivePhotos: true, SkipIncompleteLivePhotos: false,
+		PairLivePhotos: true, PairRawJpeg: true, SkipIncompleteLivePhotos: false,
 		UpdateExistingPhotosToLive: true, IgnoreAppleMetadata: true, AlbumName: "Trip",
 	}
 	if !reflect.DeepEqual(opts, want) || !slices.Equal(paths, []string{"photo.jpg"}) {
@@ -169,6 +169,13 @@ func TestUploadFlagsPropagateToRunOptions(t *testing.T) {
 	auto, _ := parsedUploadOptions(t, "photo.jpg", "--album", "AuTo", "--pair-live-photos")
 	if !auto.AlbumAutoMode || auto.AlbumName != "" || !auto.SkipIncompleteLivePhotos {
 		t.Fatalf("AUTO album or default incomplete-pair policy lost: %+v", auto)
+	}
+}
+
+func TestUploadRawJpegPairingCanBeDisabled(t *testing.T) {
+	opts, _ := parsedUploadOptions(t, "photo.jpg", "--pair-raw-jpeg=false")
+	if opts.PairRawJpeg {
+		t.Fatalf("PairRawJpeg = true, want false with --pair-raw-jpeg=false")
 	}
 }
 

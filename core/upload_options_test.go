@@ -23,7 +23,7 @@ func TestSessionUploadOptionsCapturePreferences(t *testing.T) {
 
 	want := UploadOptions{
 		Api:     ApiOptions{Proxy: "http://proxy.example:8080", Saver: true, UseQuota: true},
-		Threads: 7, PairLivePhotos: true, UpdateExistingPhotosToLive: true,
+		Threads: 7, PairLivePhotos: true, PairRawJpeg: true, UpdateExistingPhotosToLive: true,
 		AlbumName: "Holiday",
 	}
 	captured := manager.SessionUploadOptions()

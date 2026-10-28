@@ -85,6 +85,10 @@ export function SetPairLivePhotos(pairLivePhotos: boolean): $CancellablePromise<
     return $Call.ByID(3112837812, pairLivePhotos);
 }
 
+export function SetPairRawJpeg(pairRawJpeg: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2012361121, pairRawJpeg);
+}
+
 export function SetProxy(proxy: string): $CancellablePromise<void> {
     return $Call.ByID(3453012749, proxy);
 }

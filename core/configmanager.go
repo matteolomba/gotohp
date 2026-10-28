@@ -35,6 +35,7 @@ type Preferences struct {
 	Recursive                     bool   `json:"recursive" koanf:"recursive"`
 	ForceUpload                   bool   `json:"forceUpload" koanf:"force_upload"`
 	PairLivePhotos                bool   `json:"pairLivePhotos" koanf:"pair_live_photos"`
+	PairRawJpeg                   bool   `json:"pairRawJpeg" koanf:"pair_raw_jpeg"`
 	SkipIncompleteLivePhotos      bool   `json:"skipIncompleteLivePhotos" koanf:"skip_incomplete_live_photos"`
 	UpdateExistingPhotosToLive    bool   `json:"updateExistingPhotosToLive" koanf:"update_existing_photos_to_live"`
 	UploadThreads                 int    `json:"uploadThreads" koanf:"upload_threads"`
@@ -63,6 +64,7 @@ type legacyConfig struct {
 	Recursive                     bool     `koanf:"recursive"`
 	ForceUpload                   bool     `koanf:"force_upload"`
 	PairLivePhotos                bool     `koanf:"pair_live_photos"`
+	PairRawJpeg                   bool     `koanf:"pair_raw_jpeg"`
 	SkipIncompleteLivePhotos      bool     `koanf:"skip_incomplete_live_photos"`
 	UpdateExistingPhotosToLive    bool     `koanf:"update_existing_photos_to_live"`
 	UploadThreads                 int      `koanf:"upload_threads"`
@@ -82,6 +84,7 @@ func (l legacyConfig) toConfig() Config {
 			Recursive:                     l.Recursive,
 			ForceUpload:                   l.ForceUpload,
 			PairLivePhotos:                l.PairLivePhotos,
+			PairRawJpeg:                   l.PairRawJpeg,
 			SkipIncompleteLivePhotos:      l.SkipIncompleteLivePhotos,
 			UpdateExistingPhotosToLive:    l.UpdateExistingPhotosToLive,
 			UploadThreads:                 l.UploadThreads,
@@ -110,6 +113,7 @@ var (
 	AppConfig          Config
 	ConfigPath         string
 	DefaultPreferences = Preferences{
+		PairRawJpeg:              true,
 		SkipIncompleteLivePhotos: true,
 		UploadThreads:            3,
 	}
@@ -174,6 +178,12 @@ func (g *ConfigManager) SetForceUpload(forceUpload bool) {
 func (g *ConfigManager) SetPairLivePhotos(pairLivePhotos bool) {
 	updateAppConfig(func(config *Config) {
 		config.Preferences.PairLivePhotos = pairLivePhotos
+	})
+}
+
+func (g *ConfigManager) SetPairRawJpeg(pairRawJpeg bool) {
+	updateAppConfig(func(config *Config) {
+		config.Preferences.PairRawJpeg = pairRawJpeg
 	})
 }
 
@@ -817,6 +827,10 @@ func loadAppConfig() Config {
 		c.Preferences.SkipIncompleteLivePhotos = DefaultPreferences.SkipIncompleteLivePhotos
 	}
 
+	if !k.Exists("preferences.pair_raw_jpeg") {
+		c.Preferences.PairRawJpeg = DefaultPreferences.PairRawJpeg
+	}
+
 	if c.Preferences.UploadThreads < 1 {
 		c.Preferences.UploadThreads = DefaultPreferences.UploadThreads
 	}
@@ -841,6 +855,7 @@ func isLegacyConfig(k *koanf.Koanf) bool {
 // rewrites the file so the migration happens once.
 func migrateLegacyConfig(k *koanf.Koanf) Config {
 	legacy := legacyConfig{
+		PairRawJpeg:              DefaultPreferences.PairRawJpeg,
 		SkipIncompleteLivePhotos: DefaultPreferences.SkipIncompleteLivePhotos,
 		UploadThreads:            DefaultPreferences.UploadThreads,
 	}

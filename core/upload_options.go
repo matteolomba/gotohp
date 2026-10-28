@@ -15,6 +15,7 @@ type UploadOptions struct {
 	SetDateFromFilename           bool
 
 	PairLivePhotos             bool
+	PairRawJpeg                bool
 	SkipIncompleteLivePhotos   bool
 	UpdateExistingPhotosToLive bool
 	// IgnoreAppleMetadata matches Live Photo pairs by filename stem instead of
@@ -43,6 +44,7 @@ func (c Preferences) UploadOptions() UploadOptions {
 		DisableUnsupportedFilesFilter: c.DisableUnsupportedFilesFilter,
 		SetDateFromFilename:           c.SetDateFromFilename,
 		PairLivePhotos:                c.PairLivePhotos,
+		PairRawJpeg:                   c.PairRawJpeg,
 		SkipIncompleteLivePhotos:      c.SkipIncompleteLivePhotos,
 		UpdateExistingPhotosToLive:    c.UpdateExistingPhotosToLive,
 		AlbumName:                     c.AlbumName,

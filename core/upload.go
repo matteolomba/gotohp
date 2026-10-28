@@ -154,6 +154,7 @@ func (m *UploadManager) Upload(paths []string, opts UploadOptions) {
 	}
 	workItems, preflightWarnings := ClassifyUploadWork(targetPaths, LivePhotoClassificationOptions{
 		Enabled:             opts.PairLivePhotos,
+		PairRawJpeg:         opts.PairRawJpeg,
 		SkipIncomplete:      opts.SkipIncompleteLivePhotos,
 		IgnoreAppleMetadata: opts.IgnoreAppleMetadata,
 		Cancelled:           m.isCancelled,
@@ -729,6 +730,7 @@ func (m *UploadManager) runWorker(workerID int, workChan <-chan UploadWorkItem, 
 			path := uploadWorkPrimaryPath(item)
 			paths := uploadWorkPaths(item)
 			isLivePhoto := item.Kind == UploadWorkLivePhoto
+			isRawJpegPair := item.Kind == UploadWorkRawJpeg
 			mediaKey, skipped, err := uploadWorkItem(ctx, api, item, opts, workerID, m.reporter)
 			if err != nil && mediaKey != "" {
 				results <- FileUploadResult{IsLivePhoto: isLivePhoto, Path: path, Paths: paths, MediaKey: mediaKey}
@@ -759,6 +761,9 @@ func (m *UploadManager) runWorker(workerID int, workChan <-chan UploadWorkItem, 
 				if isLivePhoto {
 					skipCode = "remote-live-photo-component-exists"
 					skipReason = "Skipped because a Live Photo component already exists remotely"
+				} else if isRawJpegPair {
+					skipCode = "remote-raw-jpeg-pair-exists"
+					skipReason = "Skipped because both the RAW and JPEG already exist remotely"
 				}
 				results <- FileUploadResult{
 					IsLivePhoto: isLivePhoto,
@@ -800,13 +805,13 @@ func (m *UploadManager) runWorker(workerID int, workChan <-chan UploadWorkItem, 
 func uploadWorkItem(ctx context.Context, api *Api, item UploadWorkItem, opts UploadOptions, workerID int, reporter UploadReporter) (string, bool, error) {
 	switch item.Kind {
 	case UploadWorkSingle:
-		if item.Single == nil || item.LivePhoto != nil {
+		if item.Single == nil || item.LivePhoto != nil || item.RawJpeg != nil {
 			return "", false, fmt.Errorf("invalid single-media work item")
 		}
 		mediaKey, err := uploadSingleFile(ctx, api, item.Single.Path, opts, workerID, reporter)
 		return mediaKey, false, err
 	case UploadWorkLivePhoto:
-		if item.LivePhoto == nil || item.Single != nil {
+		if item.LivePhoto == nil || item.Single != nil || item.RawJpeg != nil {
 			return "", false, fmt.Errorf("invalid Live Photo work item")
 		}
 		return uploadLivePhotoWithCallback(ctx, api, *item.LivePhoto, LivePhotoUploadOptions{
@@ -815,6 +820,11 @@ func uploadWorkItem(ctx context.Context, api *Api, item UploadWorkItem, opts Upl
 			SetDateFromFilename:        opts.SetDateFromFilename,
 			UpdateExistingPhotosToLive: opts.UpdateExistingPhotosToLive,
 		}, workerID, reporter)
+	case UploadWorkRawJpeg:
+		if item.RawJpeg == nil || item.Single != nil || item.LivePhoto != nil {
+			return "", false, fmt.Errorf("invalid RAW+JPEG work item")
+		}
+		return uploadRawJpegPair(ctx, api, *item.RawJpeg, opts, workerID, reporter)
 	default:
 		return "", false, fmt.Errorf("unsupported upload work kind %q", item.Kind)
 	}
@@ -823,6 +833,9 @@ func uploadWorkItem(ctx context.Context, api *Api, item UploadWorkItem, opts Upl
 func uploadWorkPaths(item UploadWorkItem) []string {
 	if item.Kind == UploadWorkLivePhoto && item.LivePhoto != nil {
 		return []string{item.LivePhoto.PhotoPath, item.LivePhoto.VideoPath}
+	}
+	if item.Kind == UploadWorkRawJpeg && item.RawJpeg != nil {
+		return []string{item.RawJpeg.JpegPath, item.RawJpeg.RawPath}
 	}
 	if item.Single != nil {
 		return []string{item.Single.Path}
