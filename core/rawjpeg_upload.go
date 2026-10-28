@@ -15,6 +15,7 @@ type rawJpegUploadAPI interface {
 	UploadFileWithProgress(ctx context.Context, filePath string, uploadToken string, onProgress UploadProgressCallback) (ScottyFinalizeToken, error)
 	CommitMediaItem(input MediaItemCreateRequest) (string, error)
 	CommitRawJpeg(input RawJpegCreateRequest) (string, error)
+	CommitRawJpegReconcile(input RawJpegReconcileRequest) (string, error)
 }
 
 // uploadRawJpegPair uploads both versions of one shot. The JPEG is the display
@@ -188,7 +189,20 @@ func uploadRawJpegPair(
 			return "", false, fmt.Errorf("commit RAW+JPEG JPEG: %w", err)
 		}
 	case rawRemoteKey == "":
-		if _, err := api.CommitMediaItem(MediaItemCreateRequest{
+		if opts.UpdateExistingPhotosToRawJpeg {
+			if _, err := api.CommitRawJpegReconcile(RawJpegReconcileRequest{
+				RawToken:         rawToken,
+				RawFileName:      rawInfo.Name(),
+				RawSHA1:          rawSHA1,
+				JpegSHA1:         jpegSHA1,
+				CapturedAt:       uploadTime,
+				StoragePolicy:    policy.StoragePolicy,
+				UploadQuality:    policy.UploadQuality,
+				UploadDeviceInfo: policy.UploadDeviceInfo,
+			}); err != nil {
+				return "", false, fmt.Errorf("attach RAW to existing JPEG: %w", err)
+			}
+		} else if _, err := api.CommitMediaItem(MediaItemCreateRequest{
 			Token:            rawToken,
 			FileName:         rawInfo.Name(),
 			SHA1:             rawSHA1,

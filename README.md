@@ -48,6 +48,8 @@ Google Photos still owns the final grouping decision. Make sure **Stack similar 
 
 Already-uploaded pairs are skipped because both SHA-1 hashes exist remotely. To repair one, enable **Force Upload** and upload the pair again: gotohp re-sends both components in one `CreateMediaItems` request with the shared capture metadata, which is the app's best-effort path to group the existing items.
 
+**Update Existing Photos to RAW + JPEG** is a nested, default-off option (CLI: `--update-existing-photos-to-raw-jpeg`, requires `--pair-raw-jpeg`). When the JPEG already exists in Google Photos, gotohp uploads only the RAW and commits it with the existing JPEG's SHA-1 in `reconcileInfo`, mirroring the Live Photo repair path. Both local files are still required.
+
 ## Sign in
 
 ### Option 1 - Embedded setup

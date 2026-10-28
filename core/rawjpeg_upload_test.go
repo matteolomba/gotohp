@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"errors"
@@ -21,6 +22,7 @@ type fakeRawJpegAPI struct {
 	uploads          []string
 	pairCommits      []RawJpegCreateRequest
 	singleCommits    []MediaItemCreateRequest
+	reconcileCommits []RawJpegReconcileRequest
 	failPairCommit   bool
 	failSingleCommit bool
 }
@@ -59,6 +61,14 @@ func (f *fakeRawJpegAPI) CommitRawJpeg(input RawJpegCreateRequest) (string, erro
 		return "", errors.New("commit failed")
 	}
 	return "key-" + input.JpegFileName, nil
+}
+
+func (f *fakeRawJpegAPI) CommitRawJpegReconcile(input RawJpegReconcileRequest) (string, error) {
+	f.reconcileCommits = append(f.reconcileCommits, input)
+	if f.failPairCommit {
+		return "", errors.New("commit failed")
+	}
+	return "key-" + input.RawFileName, nil
 }
 
 func newTestFinalizeToken() (ScottyFinalizeToken, error) {
@@ -256,6 +266,9 @@ func TestUploadRawJpegPairUploadsOnlyMissingComponent(t *testing.T) {
 	if len(api.pairCommits) != 0 {
 		t.Fatalf("pair commits = %+v, want none", api.pairCommits)
 	}
+	if len(api.reconcileCommits) != 0 {
+		t.Fatalf("reconcile commits = %+v, want none", api.reconcileCommits)
+	}
 	if len(reporter.deltas) != 1 || reporter.deltas[0] != -int64(len("jpeg-bytes")) {
 		t.Fatalf("byte deltas = %v, want one -JPEG size", reporter.deltas)
 	}
@@ -267,6 +280,43 @@ func TestUploadRawJpegPairUploadsOnlyMissingComponent(t *testing.T) {
 	}
 	if len(lastUpload.Components) != 2 || lastUpload.Components[0].Status != "skipped" || lastUpload.Components[1].Status != "uploading" {
 		t.Fatalf("components = %+v, want skipped JPEG and uploading RAW", lastUpload.Components)
+	}
+}
+
+func TestUploadRawJpegPairReconcilesExistingJpeg(t *testing.T) {
+	directory := t.TempDir()
+	jpegPath := writeRawJpegTestFile(t, directory, "IMG_0001.JPG", "jpeg-bytes")
+	rawPath := writeRawJpegTestFile(t, directory, "IMG_0001.NEF", "raw-bytes")
+	api := &fakeRawJpegAPI{remote: map[string]string{
+		string(rawJpegTestSHA1(t, jpegPath)): "remote-jpeg",
+	}}
+
+	mediaKey, skipped, err := uploadRawJpegPair(
+		context.Background(),
+		api,
+		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
+		UploadOptions{UpdateExistingPhotosToRawJpeg: true},
+		1,
+		NopReporter{},
+	)
+	if err != nil {
+		t.Fatalf("uploadRawJpegPair: %v", err)
+	}
+	if skipped {
+		t.Fatal("pair was skipped, want reconcile")
+	}
+	if mediaKey != "remote-jpeg" {
+		t.Fatalf("media key = %q, want existing JPEG key", mediaKey)
+	}
+	if len(api.reconcileCommits) != 1 {
+		t.Fatalf("reconcile commits = %+v, want one", api.reconcileCommits)
+	}
+	if len(api.singleCommits) != 0 {
+		t.Fatalf("single commits = %+v, want none", api.singleCommits)
+	}
+	if got := api.reconcileCommits[0].JpegSHA1; !bytes.Equal(got, rawJpegTestSHA1(t, jpegPath)) {
+		t.Fatalf("reconcile JPEG SHA-1 does not match")
 	}
 }
 
@@ -381,6 +431,49 @@ func TestBuildMediaItemCreateMediaItemsRequestSetsCaptureTime(t *testing.T) {
 		t.Fatalf("filename = %q", blueprint.FileName)
 	}
 }
+func TestBuildRawJpegReconcileMediaItemsRequestSetsOriginalRelationship(t *testing.T) {
+	token, err := newTestFinalizeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturedAt := time.Date(2024, 7, 9, 18, 20, 27, 0, time.UTC)
+	rawHash := sha1.Sum([]byte("raw"))
+	jpegHash := sha1.Sum([]byte("jpeg"))
+	serialized, err := BuildRawJpegReconcileMediaItemsRequest(RawJpegReconcileRequest{
+		RawToken:         token,
+		RawFileName:      "IMG_0001.NEF",
+		RawSHA1:          rawHash[:],
+		JpegSHA1:         jpegHash[:],
+		CapturedAt:       capturedAt,
+		StoragePolicy:    3,
+		UploadQuality:    1,
+		UploadDeviceInfo: testRawJpegPolicy().UploadDeviceInfo,
+	})
+	if err != nil {
+		t.Fatalf("BuildRawJpegReconcileMediaItemsRequest: %v", err)
+	}
+	var request generated.CreateMediaItemsRequest
+	if err := proto.Unmarshal(serialized, &request); err != nil {
+		t.Fatalf("unmarshal request: %v", err)
+	}
+	if len(request.BlueprintArray) != 1 {
+		t.Fatalf("blueprints = %d, want 1", len(request.BlueprintArray))
+	}
+	blueprint := request.BlueprintArray[0]
+	if blueprint.ReconcileInfo.GetReconcileType() != generated.ReconcileType_RECONCILE_TYPE_VIDEO_ORIGINAL {
+		t.Fatalf("reconcile type = %v, want VIDEO_ORIGINAL", blueprint.ReconcileInfo.GetReconcileType())
+	}
+	if !bytes.Equal(blueprint.ReconcileInfo.GetSourceSha1(), jpegHash[:]) {
+		t.Fatalf("reconcile source SHA-1 does not match the existing JPEG")
+	}
+	if blueprint.FileName != "IMG_0001.NEF" || !bytes.Equal(blueprint.SourceSha1, rawHash[:]) {
+		t.Fatalf("blueprint does not describe the RAW component: %+v", blueprint)
+	}
+	if blueprint.EstimatedCaptureTime.GetSeconds() != capturedAt.Unix() {
+		t.Fatalf("estimated capture time = %d, want %d", blueprint.EstimatedCaptureTime.GetSeconds(), capturedAt.Unix())
+	}
+}
+
 func TestUploadRawJpegPairUsesFilenameTimestampForBoth(t *testing.T) {
 	directory := t.TempDir()
 	jpegPath := writeRawJpegTestFile(t, directory, "20240709_182027.JPG", "jpeg-bytes")

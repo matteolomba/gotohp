@@ -41,6 +41,7 @@ func newUploadCommand() *cobra.Command {
 	f.Int("album-folder-level", 0, "AUTO album folder level: 0 = file's folder, 1 = parent, and so on")
 	f.Bool("pair-live-photos", false, "pair Apple Live Photo files; incomplete pairs are skipped")
 	f.Bool("pair-raw-jpeg", true, "pair RAW and JPEG files with the same filename (enabled by default)")
+	f.Bool("update-existing-photos-to-raw-jpeg", false, "attach RAW files to JPEGs that already exist in the library")
 	f.Bool("upload-incomplete-live-photos", false, "upload an unmatched Live Photo member as a single file")
 	f.Bool("update-existing-photos-to-live", false, "attach matching MOV files to existing photos")
 	f.Bool("ignore-apple-metadata", false, "match Live Photo pairs by filename stem instead of Apple metadata")
@@ -104,6 +105,7 @@ func uploadOptionsFromFlags(f *pflag.FlagSet) core.UploadOptions {
 	opts.SetDateFromFilename = getBool("date-from-filename")
 	opts.PairLivePhotos = getBool("pair-live-photos")
 	opts.PairRawJpeg = getBool("pair-raw-jpeg")
+	opts.UpdateExistingPhotosToRawJpeg = getBool("update-existing-photos-to-raw-jpeg")
 	opts.SkipIncompleteLivePhotos = !getBool("upload-incomplete-live-photos")
 	opts.UpdateExistingPhotosToLive = getBool("update-existing-photos-to-live")
 	opts.IgnoreAppleMetadata = getBool("ignore-apple-metadata")
@@ -130,6 +132,9 @@ func validateUploadOptions(f *pflag.FlagSet, opts core.UploadOptions) error {
 	}
 	if f.Changed("album-folder-level") && !opts.AlbumAutoMode {
 		return fmt.Errorf("--album-folder-level requires --album AUTO")
+	}
+	if f.Changed("update-existing-photos-to-raw-jpeg") && !opts.PairRawJpeg {
+		return fmt.Errorf("--update-existing-photos-to-raw-jpeg requires --pair-raw-jpeg")
 	}
 	if opts.PairLivePhotos {
 		return nil

@@ -27,6 +27,7 @@ interface Settings {
     forceUpload: boolean
     pairLivePhotos: boolean
     pairRawJpeg: boolean
+    updateExistingPhotosToRawJpeg: boolean
     skipIncompleteLivePhotos: boolean
     updateExistingPhotosToLive: boolean
     deleteFromHost: boolean
@@ -46,6 +47,7 @@ const settings = ref<Settings>({
     forceUpload: false,
     pairLivePhotos: false,
     pairRawJpeg: true,
+    updateExistingPhotosToRawJpeg: false,
     skipIncompleteLivePhotos: true,
     updateExistingPhotosToLive: false,
     deleteFromHost: false,
@@ -72,6 +74,7 @@ onMounted(async () => {
             forceUpload: config.forceUpload || false,
             pairLivePhotos: config.pairLivePhotos || false,
             pairRawJpeg: config.pairRawJpeg ?? true,
+            updateExistingPhotosToRawJpeg: config.updateExistingPhotosToRawJpeg || false,
             skipIncompleteLivePhotos: config.skipIncompleteLivePhotos ?? true,
             updateExistingPhotosToLive: config.updateExistingPhotosToLive || false,
             deleteFromHost: config.deleteFromHost || false,
@@ -125,6 +128,11 @@ watch(() => settings.value.pairLivePhotos, async (newValue) => {
 watch(() => settings.value.pairRawJpeg, async (newValue) => {
     if (isHydrating.value) return
     await ConfigManager.SetPairRawJpeg(newValue)
+})
+
+watch(() => settings.value.updateExistingPhotosToRawJpeg, async (newValue) => {
+    if (isHydrating.value) return
+    await ConfigManager.SetUpdateExistingPhotosToRawJpeg(newValue)
 })
 
 watch(() => settings.value.skipIncompleteLivePhotos, async (newValue) => {
@@ -312,6 +320,41 @@ watch(() => settings.value.albumFolderLevel, async (newValue) => {
       <Switch
         id="pair-raw-jpeg"
         v-model="settings.pairRawJpeg"
+      />
+    </div>
+    <div
+      class="flex items-center justify-between pl-4 transition-opacity"
+      :class="settings.pairRawJpeg ? 'opacity-100' : 'opacity-45'"
+    >
+      <div
+        class="flex min-w-0 flex-1 items-center gap-1.5 pr-4"
+        :class="settings.pairRawJpeg ? 'cursor-pointer' : 'cursor-not-allowed'"
+        @click.self="toggleSetting('updateExistingPhotosToRawJpeg', settings.pairRawJpeg)"
+      >
+        <Label
+          for="update-existing-photos-to-raw-jpeg"
+          :class="settings.pairRawJpeg ? 'cursor-pointer' : 'cursor-not-allowed'"
+        >Update Existing Photos to RAW + JPEG</Label>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-label="About Update Existing Photos to RAW + JPEG"
+            >
+              <Info class="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent class="max-w-72">
+            If the JPEG already exists in Google Photos, upload only the RAW and attach it to that
+            existing photo using the JPEG checksum. Both local files are still required.
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <Switch
+        id="update-existing-photos-to-raw-jpeg"
+        v-model="settings.updateExistingPhotosToRawJpeg"
+        :disabled="!settings.pairRawJpeg"
       />
     </div>
     <div class="flex items-center justify-between">

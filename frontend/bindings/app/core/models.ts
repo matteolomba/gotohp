@@ -232,6 +232,7 @@ export class Preferences {
     "forceUpload": boolean;
     "pairLivePhotos": boolean;
     "pairRawJpeg": boolean;
+    "updateExistingPhotosToRawJpeg": boolean;
     "skipIncompleteLivePhotos": boolean;
     "updateExistingPhotosToLive": boolean;
     "uploadThreads": number;
@@ -269,6 +270,9 @@ export class Preferences {
         }
         if (!("pairRawJpeg" in $$source)) {
             this["pairRawJpeg"] = false;
+        }
+        if (!("updateExistingPhotosToRawJpeg" in $$source)) {
+            this["updateExistingPhotosToRawJpeg"] = false;
         }
         if (!("skipIncompleteLivePhotos" in $$source)) {
             this["skipIncompleteLivePhotos"] = false;

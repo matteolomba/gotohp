@@ -194,6 +194,28 @@ func TestUploadAlbumFolderLevelRejectsMissingAuto(t *testing.T) {
 	}
 }
 
+func TestUploadUpdateExistingRawJpegFlag(t *testing.T) {
+	opts, _ := parsedUploadOptions(t, "photo.jpg", "--update-existing-photos-to-raw-jpeg")
+	if !opts.UpdateExistingPhotosToRawJpeg {
+		t.Fatal("--update-existing-photos-to-raw-jpeg was not propagated")
+	}
+}
+
+func TestUploadUpdateExistingRawJpegRequiresPairing(t *testing.T) {
+	root := newRootCommand(Info{ExecutableName: "gotohp-cli"})
+	upload, _, err := root.Find([]string{"upload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload.RunE = func(cmd *cobra.Command, args []string) error {
+		return validateUploadOptions(cmd.Flags(), uploadOptionsFromFlags(cmd.Flags()))
+	}
+	root.SetArgs(normalizeLegacyArgs(root, []string{"upload", "photo.jpg", "--pair-raw-jpeg=false", "--update-existing-photos-to-raw-jpeg"}))
+	if err := root.Execute(); err == nil {
+		t.Fatal("expected --update-existing-photos-to-raw-jpeg to require --pair-raw-jpeg")
+	}
+}
+
 func TestUploadRawJpegPairingCanBeDisabled(t *testing.T) {
 	opts, _ := parsedUploadOptions(t, "photo.jpg", "--pair-raw-jpeg=false")
 	if opts.PairRawJpeg {

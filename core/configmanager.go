@@ -36,6 +36,7 @@ type Preferences struct {
 	ForceUpload                   bool   `json:"forceUpload" koanf:"force_upload"`
 	PairLivePhotos                bool   `json:"pairLivePhotos" koanf:"pair_live_photos"`
 	PairRawJpeg                   bool   `json:"pairRawJpeg" koanf:"pair_raw_jpeg"`
+	UpdateExistingPhotosToRawJpeg bool   `json:"updateExistingPhotosToRawJpeg" koanf:"update_existing_photos_to_raw_jpeg"`
 	SkipIncompleteLivePhotos      bool   `json:"skipIncompleteLivePhotos" koanf:"skip_incomplete_live_photos"`
 	UpdateExistingPhotosToLive    bool   `json:"updateExistingPhotosToLive" koanf:"update_existing_photos_to_live"`
 	UploadThreads                 int    `json:"uploadThreads" koanf:"upload_threads"`
@@ -185,6 +186,12 @@ func (g *ConfigManager) SetPairLivePhotos(pairLivePhotos bool) {
 func (g *ConfigManager) SetPairRawJpeg(pairRawJpeg bool) {
 	updateAppConfig(func(config *Config) {
 		config.Preferences.PairRawJpeg = pairRawJpeg
+	})
+}
+
+func (g *ConfigManager) SetUpdateExistingPhotosToRawJpeg(update bool) {
+	updateAppConfig(func(config *Config) {
+		config.Preferences.UpdateExistingPhotosToRawJpeg = update
 	})
 }
 

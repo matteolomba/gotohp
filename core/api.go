@@ -586,6 +586,14 @@ func (a *Api) CommitRawJpeg(input RawJpegCreateRequest) (string, error) {
 	return a.commitSerialized(serializedData)
 }
 
+func (a *Api) CommitRawJpegReconcile(input RawJpegReconcileRequest) (string, error) {
+	serializedData, err := BuildRawJpegReconcileMediaItemsRequest(input)
+	if err != nil {
+		return "", fmt.Errorf("build RAW+JPEG reconcile request: %w", err)
+	}
+	return a.commitSerialized(serializedData)
+}
+
 func (a *Api) ReconcileLivePhoto(input LivePhotoReconcileRequest) (string, error) {
 	serializedData, err := BuildLivePhotoReconcileMediaItemsRequest(input)
 	if err != nil {

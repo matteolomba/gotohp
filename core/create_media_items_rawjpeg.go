@@ -52,6 +52,34 @@ func BuildMediaItemCreateMediaItemsRequest(input MediaItemCreateRequest) ([]byte
 	)
 }
 
+// RawJpegReconcileRequest attaches a RAW blueprint to an existing JPEG by SHA-1.
+// It mirrors the Live Photo repair path, using the original-media reconcile type.
+type RawJpegReconcileRequest struct {
+	RawToken         ScottyFinalizeToken
+	RawFileName      string
+	RawSHA1          []byte
+	JpegSHA1         []byte
+	CapturedAt       time.Time
+	StoragePolicy    int64
+	UploadQuality    int64
+	UploadDeviceInfo UploadDeviceInfo
+}
+
+func BuildRawJpegReconcileMediaItemsRequest(input RawJpegReconcileRequest) ([]byte, error) {
+	if err := validateMediaItemCreateRequest(input.RawToken, input.RawFileName, input.RawSHA1, input.CapturedAt, input.StoragePolicy, input.UploadQuality, input.UploadDeviceInfo); err != nil {
+		return nil, fmt.Errorf("RAW component: %w", err)
+	}
+	if len(input.JpegSHA1) != sha1.Size {
+		return nil, fmt.Errorf("existing JPEG SHA-1 must contain %d bytes", sha1.Size)
+	}
+	blueprint := buildMediaItemBlueprint(input.RawToken, input.RawFileName, input.RawSHA1, input.CapturedAt, input.StoragePolicy, input.UploadQuality)
+	blueprint.ReconcileInfo = &generated.ReconcileInfo{
+		ReconcileType: generated.ReconcileType_RECONCILE_TYPE_VIDEO_ORIGINAL,
+		SourceSha1:    input.JpegSHA1,
+	}
+	return buildCreateMediaItemsRequest([]*generated.MediaItemBlueprint{blueprint}, input.UploadDeviceInfo)
+}
+
 func BuildRawJpegCreateMediaItemsRequest(input RawJpegCreateRequest) ([]byte, error) {
 	if err := validateMediaItemCreateRequest(input.JpegToken, input.JpegFileName, input.JpegSHA1, input.CapturedAt, input.StoragePolicy, input.UploadQuality, input.UploadDeviceInfo); err != nil {
 		return nil, fmt.Errorf("JPEG component: %w", err)

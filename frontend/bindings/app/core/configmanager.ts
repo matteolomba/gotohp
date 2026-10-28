@@ -121,6 +121,10 @@ export function SetUpdateExistingPhotosToLive(updateExistingPhotosToLive: boolea
     return $Call.ByID(3924507429, updateExistingPhotosToLive);
 }
 
+export function SetUpdateExistingPhotosToRawJpeg(update: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2678520637, update);
+}
+
 export function SetUploadThreads(uploadThreads: number): $CancellablePromise<void> {
     return $Call.ByID(783059171, uploadThreads);
 }
