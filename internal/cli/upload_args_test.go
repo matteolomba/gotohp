@@ -172,6 +172,28 @@ func TestUploadFlagsPropagateToRunOptions(t *testing.T) {
 	}
 }
 
+func TestUploadAlbumFolderLevelRequiresAuto(t *testing.T) {
+	opts, _ := parsedUploadOptions(t, "photo.jpg", "--album", "AUTO", "--album-folder-level", "2")
+	if !opts.AlbumAutoMode || opts.AlbumFolderLevel != 2 {
+		t.Fatalf("AUTO album folder level lost: %+v", opts)
+	}
+}
+
+func TestUploadAlbumFolderLevelRejectsMissingAuto(t *testing.T) {
+	root := newRootCommand(Info{ExecutableName: "gotohp-cli"})
+	upload, _, err := root.Find([]string{"upload"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload.RunE = func(cmd *cobra.Command, args []string) error {
+		return validateUploadOptions(cmd.Flags(), uploadOptionsFromFlags(cmd.Flags()))
+	}
+	root.SetArgs(normalizeLegacyArgs(root, []string{"upload", "photo.jpg", "--album-folder-level", "2"}))
+	if err := root.Execute(); err == nil {
+		t.Fatal("expected --album-folder-level to require --album AUTO")
+	}
+}
+
 func TestUploadRawJpegPairingCanBeDisabled(t *testing.T) {
 	opts, _ := parsedUploadOptions(t, "photo.jpg", "--pair-raw-jpeg=false")
 	if opts.PairRawJpeg {

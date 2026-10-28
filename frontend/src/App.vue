@@ -336,7 +336,7 @@ onUnmounted(() => {
           Auto Album
         </h2>
         <p class="text-sm text-muted-foreground/70 mt-2 select-none text-center px-4">
-          Upload and create albums automatically based on folder names
+          Upload and create albums automatically from folder names at the level set in Settings
         </p>
       </div>
     </div>

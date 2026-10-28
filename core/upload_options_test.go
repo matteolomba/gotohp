@@ -20,11 +20,12 @@ func TestSessionUploadOptionsCapturePreferences(t *testing.T) {
 	manager.SetSkipIncompleteLivePhotos(false)
 	manager.SetUpdateExistingPhotosToLive(true)
 	manager.SetAlbumName("Holiday")
+	manager.SetAlbumFolderLevel(2)
 
 	want := UploadOptions{
 		Api:     ApiOptions{Proxy: "http://proxy.example:8080", Saver: true, UseQuota: true},
 		Threads: 7, PairLivePhotos: true, PairRawJpeg: true, UpdateExistingPhotosToLive: true,
-		AlbumName: "Holiday",
+		AlbumName: "Holiday", AlbumFolderLevel: 2,
 	}
 	captured := manager.SessionUploadOptions()
 	if !reflect.DeepEqual(captured, want) {

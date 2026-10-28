@@ -128,5 +128,38 @@ From the CLI, open the same page yourself and run `gotohp-cli creds add "<oauth_
 
 ## Build
 
-Follow official wails3 guide
+Requirements: Go 1.27+, Node 24+ and npm.
+
+Linux GUI build:
+
+```shell
+scripts/build.sh linux
+```
+
+Native builds need GTK4 and WebKitGTK development packages. Debian/Ubuntu:
+
+```shell
+sudo apt install pkg-config gcc libgtk-4-dev libwebkitgtk-6.0-dev
+```
+
+When those packages are missing, the script falls back to Docker and builds a cached
+`gotohp-build-linux-amd64` image on first use.
+
+Windows GUI build on Windows (PowerShell):
+
+```powershell
+.\scripts\build.ps1
+```
+
+Windows GUI cross-build from Linux:
+
+```shell
+scripts/build.sh windows
+```
+
+Both scripts build `frontend/dist` first and write `bin/gotohp` or `bin/gotohp.exe`.
+Set `SKIP_FRONTEND=1` (or `-SkipFrontend` on PowerShell) to reuse an existing frontend build.
+`build/windows/info.json` is embedded by `version.go`, so every GUI build requires it.
+
+For the full Wails toolchain and packaging, follow the official guide:
 [https://v3.wails.io/getting-started/installation/](https://v3.wails.io/getting-started/installation/)

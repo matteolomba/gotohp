@@ -239,6 +239,7 @@ export class Preferences {
     "disableUnsupportedFilesFilter": boolean;
     "setDateFromFilename": boolean;
     "excludePattern": string;
+    "albumFolderLevel": number;
 
     /**
      * AlbumName and AlbumAutoMode are per-session choices and are never persisted.
@@ -289,6 +290,9 @@ export class Preferences {
         }
         if (!("excludePattern" in $$source)) {
             this["excludePattern"] = "";
+        }
+        if (!("albumFolderLevel" in $$source)) {
+            this["albumFolderLevel"] = 0;
         }
         if (!("albumName" in $$source)) {
             this["albumName"] = "";

@@ -38,6 +38,7 @@ func newUploadCommand() *cobra.Command {
 	f.Bool("date-from-filename", false, "set media date from filename (e.g. 20240709_182027.jpg)")
 	f.StringP("exclude", "e", "", "exclude directories whose name matches pattern (e.g. @eaDir)")
 	f.StringP("album", "a", "", "add uploads to album (creates if needed); 'AUTO' creates albums from folder names")
+	f.Int("album-folder-level", 0, "AUTO album folder level: 0 = file's folder, 1 = parent, and so on")
 	f.Bool("pair-live-photos", false, "pair Apple Live Photo files; incomplete pairs are skipped")
 	f.Bool("pair-raw-jpeg", true, "pair RAW and JPEG files with the same filename (enabled by default)")
 	f.Bool("upload-incomplete-live-photos", false, "upload an unmatched Live Photo member as a single file")
@@ -108,6 +109,7 @@ func uploadOptionsFromFlags(f *pflag.FlagSet) core.UploadOptions {
 	opts.IgnoreAppleMetadata = getBool("ignore-apple-metadata")
 	opts.Threads, _ = f.GetInt("threads")
 	opts.ExcludePattern, _ = f.GetString("exclude")
+	opts.AlbumFolderLevel, _ = f.GetInt("album-folder-level")
 
 	album, _ := f.GetString("album")
 	if strings.EqualFold(album, "AUTO") {
@@ -123,6 +125,12 @@ func uploadOptionsFromFlags(f *pflag.FlagSet) core.UploadOptions {
 // validateUploadOptions rejects flags that only make sense with Live Photo
 // pairing enabled.
 func validateUploadOptions(f *pflag.FlagSet, opts core.UploadOptions) error {
+	if opts.AlbumFolderLevel < 0 {
+		return fmt.Errorf("--album-folder-level must be zero or greater")
+	}
+	if f.Changed("album-folder-level") && !opts.AlbumAutoMode {
+		return fmt.Errorf("--album-folder-level requires --album AUTO")
+	}
 	if opts.PairLivePhotos {
 		return nil
 	}

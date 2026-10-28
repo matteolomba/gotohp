@@ -33,9 +33,10 @@ interface Settings {
     disableUnsupportedFilesFilter: boolean
     setDateFromFilename: boolean
     uploadThreads: number
+    albumFolderLevel: number
 }
 
-type BooleanSetting = Exclude<keyof Settings, 'proxy' | 'uploadThreads'>
+type BooleanSetting = Exclude<keyof Settings, 'proxy' | 'uploadThreads' | 'albumFolderLevel'>
 
 const settings = ref<Settings>({
     proxy: '',
@@ -50,7 +51,8 @@ const settings = ref<Settings>({
     deleteFromHost: false,
     disableUnsupportedFilesFilter: false,
     setDateFromFilename: false,
-    uploadThreads: 0
+    uploadThreads: 0,
+    albumFolderLevel: 0
 })
 const isHydrating = ref(true)
 
@@ -75,7 +77,8 @@ onMounted(async () => {
             deleteFromHost: config.deleteFromHost || false,
             disableUnsupportedFilesFilter: config.disableUnsupportedFilesFilter || false,
             setDateFromFilename: config.setDateFromFilename || false,
-            uploadThreads: config.uploadThreads || 1
+            uploadThreads: config.uploadThreads || 1,
+            albumFolderLevel: config.albumFolderLevel ?? 0
         }
     } finally {
         await nextTick()
@@ -157,6 +160,15 @@ watch(() => settings.value.uploadThreads, async (newValue) => {
         await ConfigManager.SetUploadThreads(newValue)
     }
 })
+
+watch(() => settings.value.albumFolderLevel, async (newValue) => {
+    if (isHydrating.value) return
+    if (newValue < 0) {
+        settings.value.albumFolderLevel = 0
+    } else {
+        await ConfigManager.SetAlbumFolderLevel(newValue)
+    }
+})
 </script>
 
 <template>
@@ -173,6 +185,41 @@ watch(() => settings.value.uploadThreads, async (newValue) => {
         <NumberFieldDecrement
           class="cursor-pointer"
           :disabled="settings.uploadThreads <= 1"
+        />
+        <NumberFieldInput />
+        <NumberFieldIncrement class="cursor-pointer" />
+      </NumberFieldContent>
+    </NumberField>
+    <NumberField
+      v-model="settings.albumFolderLevel"
+      :min="0"
+      class="flex items-center justify-between"
+    >
+      <div class="flex min-w-0 flex-1 items-center gap-1.5 pr-4">
+        <Label
+          for="album-folder-level"
+          class="cursor-pointer"
+        >Auto Album Folder Level</Label>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              type="button"
+              class="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-label="About Auto Album Folder Level"
+            >
+              <Info class="size-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent class="max-w-72">
+            Used by the Auto Album drop zone. 0 names each album after the file's own folder;
+            1 uses its parent, 2 the grandparent, and so on.
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <NumberFieldContent>
+        <NumberFieldDecrement
+          class="cursor-pointer"
+          :disabled="settings.albumFolderLevel <= 0"
         />
         <NumberFieldInput />
         <NumberFieldIncrement class="cursor-pointer" />

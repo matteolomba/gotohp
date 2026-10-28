@@ -24,8 +24,9 @@ type UploadOptions struct {
 
 	// AlbumName is a name or album key to add uploads to. Ignored when
 	// AlbumAutoMode is set, which creates one album per source directory.
-	AlbumName     string
-	AlbumAutoMode bool
+	AlbumName        string
+	AlbumAutoMode    bool
+	AlbumFolderLevel int
 }
 
 // UploadOptions derives run options from GUI preferences.
@@ -49,6 +50,7 @@ func (c Preferences) UploadOptions() UploadOptions {
 		UpdateExistingPhotosToLive:    c.UpdateExistingPhotosToLive,
 		AlbumName:                     c.AlbumName,
 		AlbumAutoMode:                 c.AlbumAutoMode,
+		AlbumFolderLevel:              c.AlbumFolderLevel,
 	}
 }
 
@@ -58,6 +60,9 @@ func (o UploadOptions) normalized() UploadOptions {
 	}
 	if o.AlbumAutoMode {
 		o.AlbumName = ""
+	}
+	if o.AlbumFolderLevel < 0 {
+		o.AlbumFolderLevel = 0
 	}
 	return o
 }

@@ -61,6 +61,10 @@ export function SetAlbumAutoMode(autoMode: boolean): $CancellablePromise<void> {
     return $Call.ByID(1875085042, autoMode);
 }
 
+export function SetAlbumFolderLevel(level: number): $CancellablePromise<void> {
+    return $Call.ByID(3202765728, level);
+}
+
 export function SetAlbumName(albumName: string): $CancellablePromise<void> {
     return $Call.ByID(1670821521, albumName);
 }

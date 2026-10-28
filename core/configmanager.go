@@ -43,6 +43,7 @@ type Preferences struct {
 	DisableUnsupportedFilesFilter bool   `json:"disableUnsupportedFilesFilter" koanf:"disable_unsupported_files_filter"`
 	SetDateFromFilename           bool   `json:"setDateFromFilename" koanf:"set_date_from_filename"`
 	ExcludePattern                string `json:"excludePattern" koanf:"exclude_pattern"`
+	AlbumFolderLevel              int    `json:"albumFolderLevel" koanf:"album_folder_level"`
 	// AlbumName and AlbumAutoMode are per-session choices and are never persisted.
 	AlbumName     string `json:"albumName" koanf:"-"`
 	AlbumAutoMode bool   `json:"albumAutoMode" koanf:"-"`
@@ -248,6 +249,15 @@ func (g *ConfigManager) GetAlbumAutoMode() bool {
 func (g *ConfigManager) SetSetDateFromFilename(v bool) {
 	updateAppConfig(func(config *Config) {
 		config.Preferences.SetDateFromFilename = v
+	})
+}
+
+func (g *ConfigManager) SetAlbumFolderLevel(level int) {
+	if level < 0 {
+		level = 0
+	}
+	updateAppConfig(func(config *Config) {
+		config.Preferences.AlbumFolderLevel = level
 	})
 }
 

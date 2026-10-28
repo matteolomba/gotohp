@@ -251,7 +251,7 @@ func (m *UploadManager) Upload(paths []string, opts UploadOptions) {
 			"albumName", opts.AlbumName, "albumAutoMode", opts.AlbumAutoMode)
 
 		if len(successfulUploads) > 0 {
-			m.handleAlbumCreation(successfulUploads, opts.AlbumName, opts.AlbumAutoMode)
+			m.handleAlbumCreation(successfulUploads, opts.AlbumName, opts.AlbumAutoMode, opts.AlbumFolderLevel)
 		}
 
 		m.finish()
@@ -305,7 +305,7 @@ func isSkippedPreflightWarning(code string) bool {
 }
 
 // handleAlbumCreation handles album creation based on config (manual name/key or AUTO mode)
-func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName string, albumAutoMode bool) {
+func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName string, albumAutoMode bool, albumFolderLevel int) {
 	// Check if cancelled before starting album creation
 	if m.isCancelled() {
 		m.logger.Info("Upload cancelled, skipping album creation")
@@ -329,8 +329,8 @@ func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName
 
 	// Check if AUTO mode is enabled
 	if albumAutoMode {
-		m.logger.Info("AUTO mode enabled, creating albums from directories")
-		m.createAlbumsFromDirectories(albumManager, uploads)
+		m.logger.Info("AUTO mode enabled, creating albums from directories", "folderLevel", albumFolderLevel)
+		m.createAlbumsFromDirectories(albumManager, uploads, albumFolderLevel)
 		return
 	}
 
@@ -361,22 +361,14 @@ func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName
 	m.logger.Info(fmt.Sprintf("created album '%s' with %d items, album keys: %v", albumName, len(mediaKeys), albumKeys))
 }
 
-// createAlbumsFromDirectories creates albums based on parent directory names (AUTO mode)
-func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, uploads map[string]string) {
-	// Group media keys by parent directory
-	mediaKeysByDir := make(map[string][]string)
-
-	for filePath, mediaKey := range uploads {
-		parentDir := filepath.Dir(filePath)
-		mediaKeysByDir[parentDir] = append(mediaKeysByDir[parentDir], mediaKey)
-	}
+// createAlbumsFromDirectories creates albums based on directory names (AUTO mode).
+// folderLevel selects how many parents above each file's directory supply the name.
+func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, uploads map[string]string, folderLevel int) {
+	mediaKeysByDir := groupUploadsByAlbumDirectory(uploads, folderLevel)
 
 	// Create an album for each directory
 	for dirPath, mediaKeys := range mediaKeysByDir {
-		albumName := filepath.Base(dirPath)
-		if albumName == "" || albumName == "." {
-			albumName = "Uploads"
-		}
+		albumName := albumNameForDirectory(dirPath)
 
 		albumKeys, err := albumManager.AddToAlbum(mediaKeys, albumName)
 		if err != nil {
