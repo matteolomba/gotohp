@@ -816,7 +816,7 @@ func uploadWorkItem(ctx context.Context, api *Api, item UploadWorkItem, opts Upl
 		if item.RawJpeg == nil || item.Single != nil || item.LivePhoto != nil {
 			return "", false, fmt.Errorf("invalid RAW+JPEG work item")
 		}
-		return uploadRawJpegPair(ctx, api, *item.RawJpeg, opts, workerID, reporter)
+		return uploadRawJpegPair(ctx, api, *item.RawJpeg, buildLivePhotoCommitPolicy(api), opts, workerID, reporter)
 	default:
 		return "", false, fmt.Errorf("unsupported upload work kind %q", item.Kind)
 	}

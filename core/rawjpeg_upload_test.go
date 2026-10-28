@@ -8,22 +8,21 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"app/generated"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
+	"app/generated"
 )
 
-type fakeRawJpegCommit struct {
-	fileName  string
-	timestamp int64
-}
-
 type fakeRawJpegAPI struct {
-	remote       map[string]string
-	uploads      []string
-	commits      []fakeRawJpegCommit
-	failCommitAt int
+	remote           map[string]string
+	uploads          []string
+	pairCommits      []RawJpegCreateRequest
+	singleCommits    []MediaItemCreateRequest
+	failPairCommit   bool
+	failSingleCommit bool
 }
 
 func (f *fakeRawJpegAPI) FindRemoteMediaByHash(hash []byte) (string, error) {
@@ -46,12 +45,20 @@ func (f *fakeRawJpegAPI) UploadFileWithProgress(ctx context.Context, filePath st
 	return newTestFinalizeToken()
 }
 
-func (f *fakeRawJpegAPI) CommitUpload(commitToken *generated.CommitToken, fileName string, sha1Hash []byte, uploadTimestamp int64) (string, error) {
-	f.commits = append(f.commits, fakeRawJpegCommit{fileName: fileName, timestamp: uploadTimestamp})
-	if f.failCommitAt == len(f.commits) {
+func (f *fakeRawJpegAPI) CommitMediaItem(input MediaItemCreateRequest) (string, error) {
+	f.singleCommits = append(f.singleCommits, input)
+	if f.failSingleCommit {
 		return "", errors.New("commit failed")
 	}
-	return "key-" + fileName, nil
+	return "key-" + input.FileName, nil
+}
+
+func (f *fakeRawJpegAPI) CommitRawJpeg(input RawJpegCreateRequest) (string, error) {
+	f.pairCommits = append(f.pairCommits, input)
+	if f.failPairCommit {
+		return "", errors.New("commit failed")
+	}
+	return "key-" + input.JpegFileName, nil
 }
 
 func newTestFinalizeToken() (ScottyFinalizeToken, error) {
@@ -61,6 +68,18 @@ func newTestFinalizeToken() (ScottyFinalizeToken, error) {
 	raw = protowire.AppendTag(raw, 2, protowire.BytesType)
 	raw = protowire.AppendBytes(raw, []byte("opaque"))
 	return ParseScottyFinalizeToken(raw)
+}
+
+func testRawJpegPolicy() LivePhotoCommitPolicy {
+	return LivePhotoCommitPolicy{
+		StoragePolicy: 3,
+		UploadQuality: 1,
+		UploadDeviceInfo: UploadDeviceInfo{
+			Model:             "Pixel XL",
+			Make:              "Google",
+			AndroidAPIVersion: 28,
+		},
+	}
 }
 
 func writeRawJpegTestFile(t *testing.T, directory, name, contents string) string {
@@ -107,6 +126,7 @@ func TestUploadRawJpegPairUploadsBothAndDeletes(t *testing.T) {
 		context.Background(),
 		api,
 		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
 		UploadOptions{DeleteFromHost: true},
 		1,
 		reporter,
@@ -123,11 +143,18 @@ func TestUploadRawJpegPairUploadsBothAndDeletes(t *testing.T) {
 	if len(api.uploads) != 2 || api.uploads[0] != jpegPath || api.uploads[1] != rawPath {
 		t.Fatalf("uploads = %v, want JPEG then RAW", api.uploads)
 	}
-	if len(api.commits) != 2 || api.commits[0].fileName != "IMG_0001.JPG" || api.commits[1].fileName != "IMG_0001.NEF" {
-		t.Fatalf("commits = %+v, want JPEG then RAW", api.commits)
+	if len(api.pairCommits) != 1 {
+		t.Fatalf("pair commits = %d, want 1", len(api.pairCommits))
 	}
-	if api.commits[0].timestamp != api.commits[1].timestamp {
-		t.Fatalf("timestamps differ: %d vs %d", api.commits[0].timestamp, api.commits[1].timestamp)
+	pairCommit := api.pairCommits[0]
+	if pairCommit.JpegFileName != "IMG_0001.JPG" || pairCommit.RawFileName != "IMG_0001.NEF" {
+		t.Fatalf("pair commit names = %q / %q, want JPEG / RAW", pairCommit.JpegFileName, pairCommit.RawFileName)
+	}
+	if len(api.singleCommits) != 0 {
+		t.Fatalf("single commits = %+v, want none", api.singleCommits)
+	}
+	if pairCommit.CapturedAt.IsZero() {
+		t.Fatal("pair commit capture time is zero")
 	}
 	totalBytes := int64(len("jpeg-bytes") + len("raw-bytes"))
 	var lastUpload ThreadStatus
@@ -159,6 +186,7 @@ func TestUploadRawJpegPairSkipsWhenBothExistRemotely(t *testing.T) {
 		context.Background(),
 		api,
 		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
 		UploadOptions{},
 		1,
 		NopReporter{},
@@ -172,8 +200,8 @@ func TestUploadRawJpegPairSkipsWhenBothExistRemotely(t *testing.T) {
 	if mediaKey != "" {
 		t.Fatalf("media key = %q, want empty", mediaKey)
 	}
-	if len(api.uploads) != 0 || len(api.commits) != 0 {
-		t.Fatalf("uploaded %v / committed %+v, want none", api.uploads, api.commits)
+	if len(api.uploads) != 0 || len(api.pairCommits) != 0 || len(api.singleCommits) != 0 {
+		t.Fatalf("uploaded %v / pair commits %+v / single commits %+v, want none", api.uploads, api.pairCommits, api.singleCommits)
 	}
 }
 
@@ -190,6 +218,7 @@ func TestUploadRawJpegPairUploadsOnlyMissingComponent(t *testing.T) {
 		context.Background(),
 		api,
 		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
 		UploadOptions{},
 		1,
 		reporter,
@@ -206,8 +235,11 @@ func TestUploadRawJpegPairUploadsOnlyMissingComponent(t *testing.T) {
 	if len(api.uploads) != 1 || api.uploads[0] != rawPath {
 		t.Fatalf("uploads = %v, want only RAW", api.uploads)
 	}
-	if len(api.commits) != 1 || api.commits[0].fileName != "IMG_0001.NEF" {
-		t.Fatalf("commits = %+v, want only RAW", api.commits)
+	if len(api.singleCommits) != 1 || api.singleCommits[0].FileName != "IMG_0001.NEF" {
+		t.Fatalf("single commits = %+v, want only RAW", api.singleCommits)
+	}
+	if len(api.pairCommits) != 0 {
+		t.Fatalf("pair commits = %+v, want none", api.pairCommits)
 	}
 	if len(reporter.deltas) != 1 || reporter.deltas[0] != -int64(len("jpeg-bytes")) {
 		t.Fatalf("byte deltas = %v, want one -JPEG size", reporter.deltas)
@@ -218,12 +250,13 @@ func TestUploadRawJpegPairKeepsBothFilesWhenRawCommitFails(t *testing.T) {
 	directory := t.TempDir()
 	jpegPath := writeRawJpegTestFile(t, directory, "IMG_0001.JPG", "jpeg-bytes")
 	rawPath := writeRawJpegTestFile(t, directory, "IMG_0001.NEF", "raw-bytes")
-	api := &fakeRawJpegAPI{failCommitAt: 2}
+	api := &fakeRawJpegAPI{failPairCommit: true}
 
 	mediaKey, skipped, err := uploadRawJpegPair(
 		context.Background(),
 		api,
 		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
 		UploadOptions{DeleteFromHost: true},
 		1,
 		NopReporter{},
@@ -237,6 +270,9 @@ func TestUploadRawJpegPairKeepsBothFilesWhenRawCommitFails(t *testing.T) {
 	if mediaKey != "" {
 		t.Fatalf("media key = %q, want empty on failure", mediaKey)
 	}
+	if len(api.pairCommits) != 1 {
+		t.Fatalf("pair commits = %d, want one failed attempt", len(api.pairCommits))
+	}
 	for _, path := range []string{jpegPath, rawPath} {
 		if _, statErr := os.Stat(path); statErr != nil {
 			t.Fatalf("%s was deleted despite pair failure: %v", path, statErr)
@@ -244,6 +280,83 @@ func TestUploadRawJpegPairKeepsBothFilesWhenRawCommitFails(t *testing.T) {
 	}
 }
 
+func TestBuildRawJpegCreateMediaItemsRequestSetsSharedCaptureTime(t *testing.T) {
+	token, err := newTestFinalizeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturedAt := time.Date(2024, 7, 9, 18, 20, 27, 0, time.UTC)
+	jpegHash := sha1.Sum([]byte("jpeg"))
+	rawHash := sha1.Sum([]byte("raw"))
+	serialized, err := BuildRawJpegCreateMediaItemsRequest(RawJpegCreateRequest{
+		JpegToken:        token,
+		RawToken:         token,
+		JpegFileName:     "IMG_0001.JPG",
+		RawFileName:      "IMG_0001.NEF",
+		JpegSHA1:         jpegHash[:],
+		RawSHA1:          rawHash[:],
+		CapturedAt:       capturedAt,
+		StoragePolicy:    3,
+		UploadQuality:    1,
+		UploadDeviceInfo: testRawJpegPolicy().UploadDeviceInfo,
+	})
+	if err != nil {
+		t.Fatalf("BuildRawJpegCreateMediaItemsRequest: %v", err)
+	}
+	var request generated.CreateMediaItemsRequest
+	if err := proto.Unmarshal(serialized, &request); err != nil {
+		t.Fatalf("unmarshal request: %v", err)
+	}
+	if len(request.BlueprintArray) != 2 {
+		t.Fatalf("blueprints = %d, want 2", len(request.BlueprintArray))
+	}
+	for index, blueprint := range request.BlueprintArray {
+		if blueprint.EstimatedCaptureTime.GetSeconds() != capturedAt.Unix() {
+			t.Fatalf("blueprint %d estimated capture time = %d, want %d", index, blueprint.EstimatedCaptureTime.GetSeconds(), capturedAt.Unix())
+		}
+		if blueprint.FilesystemCreateTime.GetSeconds() != capturedAt.Unix() || blueprint.FilesystemModTime.GetSeconds() != capturedAt.Unix() {
+			t.Fatalf("blueprint %d filesystem times differ from capture time", index)
+		}
+	}
+	if request.BlueprintArray[0].FileName != "IMG_0001.JPG" || request.BlueprintArray[1].FileName != "IMG_0001.NEF" {
+		t.Fatalf("blueprint filenames = %q / %q", request.BlueprintArray[0].FileName, request.BlueprintArray[1].FileName)
+	}
+}
+
+func TestBuildMediaItemCreateMediaItemsRequestSetsCaptureTime(t *testing.T) {
+	token, err := newTestFinalizeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturedAt := time.Date(2024, 7, 9, 18, 20, 27, 0, time.UTC)
+	hash := sha1.Sum([]byte("photo"))
+	serialized, err := BuildMediaItemCreateMediaItemsRequest(MediaItemCreateRequest{
+		Token:            token,
+		FileName:         "IMG_0001.JPG",
+		SHA1:             hash[:],
+		CapturedAt:       capturedAt,
+		StoragePolicy:    3,
+		UploadQuality:    1,
+		UploadDeviceInfo: testRawJpegPolicy().UploadDeviceInfo,
+	})
+	if err != nil {
+		t.Fatalf("BuildMediaItemCreateMediaItemsRequest: %v", err)
+	}
+	var request generated.CreateMediaItemsRequest
+	if err := proto.Unmarshal(serialized, &request); err != nil {
+		t.Fatalf("unmarshal request: %v", err)
+	}
+	if len(request.BlueprintArray) != 1 {
+		t.Fatalf("blueprints = %d, want 1", len(request.BlueprintArray))
+	}
+	blueprint := request.BlueprintArray[0]
+	if blueprint.EstimatedCaptureTime.GetSeconds() != capturedAt.Unix() {
+		t.Fatalf("estimated capture time = %d, want %d", blueprint.EstimatedCaptureTime.GetSeconds(), capturedAt.Unix())
+	}
+	if blueprint.FileName != "IMG_0001.JPG" {
+		t.Fatalf("filename = %q", blueprint.FileName)
+	}
+}
 func TestUploadRawJpegPairUsesFilenameTimestampForBoth(t *testing.T) {
 	directory := t.TempDir()
 	jpegPath := writeRawJpegTestFile(t, directory, "20240709_182027.JPG", "jpeg-bytes")
@@ -258,6 +371,7 @@ func TestUploadRawJpegPairUsesFilenameTimestampForBoth(t *testing.T) {
 		context.Background(),
 		api,
 		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
 		UploadOptions{SetDateFromFilename: true},
 		1,
 		NopReporter{},
@@ -265,12 +379,10 @@ func TestUploadRawJpegPairUsesFilenameTimestampForBoth(t *testing.T) {
 		t.Fatalf("uploadRawJpegPair: %v", err)
 	}
 
-	for index, commit := range api.commits {
-		if commit.timestamp != parsed.Unix() {
-			t.Fatalf("commit %d timestamp = %d, want %d", index, commit.timestamp, parsed.Unix())
-		}
+	if len(api.pairCommits) != 1 {
+		t.Fatalf("pair commits = %d, want 1 (%s)", len(api.pairCommits), fmt.Sprint(api.pairCommits))
 	}
-	if len(api.commits) != 2 {
-		t.Fatalf("commits = %d, want 2 (%s)", len(api.commits), fmt.Sprint(api.commits))
+	if got := api.pairCommits[0].CapturedAt.Unix(); got != parsed.Unix() {
+		t.Fatalf("capture time = %d, want %d", got, parsed.Unix())
 	}
 }

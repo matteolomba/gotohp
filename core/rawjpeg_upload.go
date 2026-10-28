@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	"app/generated"
+	"time"
 )
 
 type rawJpegUploadAPI interface {
 	FindRemoteMediaByHash(hash []byte) (string, error)
 	GetUploadToken(sha1Hash string, fileSize int64) (string, error)
 	UploadFileWithProgress(ctx context.Context, filePath string, uploadToken string, onProgress UploadProgressCallback) (ScottyFinalizeToken, error)
-	CommitUpload(commitToken *generated.CommitToken, fileName string, sha1Hash []byte, uploadTimestamp int64) (string, error)
+	CommitMediaItem(input MediaItemCreateRequest) (string, error)
+	CommitRawJpeg(input RawJpegCreateRequest) (string, error)
 }
 
 // uploadRawJpegPair uploads both versions of one shot. The JPEG is the display
@@ -24,6 +24,7 @@ func uploadRawJpegPair(
 	ctx context.Context,
 	api rawJpegUploadAPI,
 	pair RawJpegPair,
+	policy LivePhotoCommitPolicy,
 	opts UploadOptions,
 	workerID int,
 	reporter UploadReporter,
@@ -108,69 +109,78 @@ func uploadRawJpegPair(
 		remainingBytes -= rawInfo.Size()
 		reporter.TotalBytesDelta(-rawInfo.Size())
 	}
-	uploadTime := rawJpegUploadTimestamp(pair.JpegPath, jpegInfo, opts.SetDateFromFilename)
+	uploadTime := rawJpegUploadTime(pair.JpegPath, jpegInfo, opts.SetDateFromFilename)
 	var uploadedBytes int64
+	var jpegToken, rawToken ScottyFinalizeToken
 
 	if jpegRemoteKey == "" {
-		token, err := uploadRawJpegComponent(ctx, api, pair.JpegPath, pair.JpegPath, jpegInfo.Size(), jpegSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
+		jpegToken, err = uploadRawJpegComponent(ctx, api, pair.JpegPath, pair.JpegPath, jpegInfo.Size(), jpegSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
 		if err != nil {
 			return "", false, fmt.Errorf("upload RAW+JPEG JPEG component: %w", err)
 		}
-		commitToken, err := token.legacyCommitToken()
-		if err != nil {
-			return "", false, fmt.Errorf("decode RAW+JPEG JPEG finalize token: %w", err)
-		}
-		reporter.ThreadStatus(ThreadStatus{
-			WorkerID:      workerID,
-			Status:        "finalizing",
-			FilePath:      pair.JpegPath,
-			FileName:      displayName,
-			Message:       "Committing JPEG...",
-			BytesUploaded: uploadedBytes,
-			BytesTotal:    remainingBytes,
-		})
-		mediaKey, err = api.CommitUpload(commitToken, jpegInfo.Name(), jpegSHA1, uploadTime)
-		if err != nil {
-			return "", false, fmt.Errorf("commit RAW+JPEG JPEG: %w", err)
-		}
-		if mediaKey == "" {
-			return "", false, fmt.Errorf("RAW+JPEG JPEG media key not received")
-		}
-		jpegRemoteKey = mediaKey
 		uploadedBytes += jpegInfo.Size()
-	} else {
-		mediaKey = jpegRemoteKey
 	}
-
 	if rawRemoteKey == "" {
-		token, err := uploadRawJpegComponent(ctx, api, pair.RawPath, pair.JpegPath, rawInfo.Size(), rawSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
+		rawToken, err = uploadRawJpegComponent(ctx, api, pair.RawPath, pair.JpegPath, rawInfo.Size(), rawSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
 		if err != nil {
 			return "", false, fmt.Errorf("upload RAW+JPEG RAW component: %w", err)
 		}
-		commitToken, err := token.legacyCommitToken()
-		if err != nil {
-			return "", false, fmt.Errorf("decode RAW+JPEG RAW finalize token: %w", err)
-		}
-		reporter.ThreadStatus(ThreadStatus{
-			WorkerID:      workerID,
-			Status:        "finalizing",
-			FilePath:      pair.JpegPath,
-			FileName:      displayName,
-			Message:       "Committing RAW...",
-			BytesUploaded: uploadedBytes,
-			BytesTotal:    remainingBytes,
+		uploadedBytes += rawInfo.Size()
+	}
+
+	reporter.ThreadStatus(ThreadStatus{
+		WorkerID:      workerID,
+		Status:        "finalizing",
+		FilePath:      pair.JpegPath,
+		FileName:      displayName,
+		Message:       "Committing RAW + JPEG...",
+		BytesUploaded: uploadedBytes,
+		BytesTotal:    remainingBytes,
+	})
+
+	switch {
+	case jpegRemoteKey == "" && rawRemoteKey == "":
+		mediaKey, err = api.CommitRawJpeg(RawJpegCreateRequest{
+			JpegToken:        jpegToken,
+			RawToken:         rawToken,
+			JpegFileName:     jpegInfo.Name(),
+			RawFileName:      rawInfo.Name(),
+			JpegSHA1:         jpegSHA1,
+			RawSHA1:          rawSHA1,
+			CapturedAt:       uploadTime,
+			StoragePolicy:    policy.StoragePolicy,
+			UploadQuality:    policy.UploadQuality,
+			UploadDeviceInfo: policy.UploadDeviceInfo,
 		})
-		rawKey, err := api.CommitUpload(commitToken, rawInfo.Name(), rawSHA1, uploadTime)
 		if err != nil {
+			return "", false, fmt.Errorf("commit RAW+JPEG pair: %w", err)
+		}
+	case jpegRemoteKey == "":
+		mediaKey, err = api.CommitMediaItem(MediaItemCreateRequest{
+			Token:            jpegToken,
+			FileName:         jpegInfo.Name(),
+			SHA1:             jpegSHA1,
+			CapturedAt:       uploadTime,
+			StoragePolicy:    policy.StoragePolicy,
+			UploadQuality:    policy.UploadQuality,
+			UploadDeviceInfo: policy.UploadDeviceInfo,
+		})
+		if err != nil {
+			return "", false, fmt.Errorf("commit RAW+JPEG JPEG: %w", err)
+		}
+	case rawRemoteKey == "":
+		if _, err := api.CommitMediaItem(MediaItemCreateRequest{
+			Token:            rawToken,
+			FileName:         rawInfo.Name(),
+			SHA1:             rawSHA1,
+			CapturedAt:       uploadTime,
+			StoragePolicy:    policy.StoragePolicy,
+			UploadQuality:    policy.UploadQuality,
+			UploadDeviceInfo: policy.UploadDeviceInfo,
+		}); err != nil {
 			return "", false, fmt.Errorf("commit RAW+JPEG RAW: %w", err)
 		}
-		if rawKey == "" {
-			return "", false, fmt.Errorf("RAW+JPEG RAW media key not received")
-		}
-		uploadedBytes += rawInfo.Size()
-		if mediaKey == "" {
-			mediaKey = rawKey
-		}
+		mediaKey = jpegRemoteKey
 	}
 
 	if mediaKey == "" {
@@ -220,14 +230,14 @@ func uploadRawJpegComponent(
 	return api.UploadFileWithProgress(ctx, componentPath, uploadSession, progress)
 }
 
-func rawJpegUploadTimestamp(path string, info os.FileInfo, setDateFromFilename bool) int64 {
+func rawJpegUploadTime(path string, info os.FileInfo, setDateFromFilename bool) time.Time {
 	uploadTime := info.ModTime()
 	if setDateFromFilename {
 		if parsed, ok := parseTimestampFromFilename(path); ok {
 			uploadTime = parsed
 		}
 	}
-	return uploadTime.Unix()
+	return uploadTime
 }
 
 func removeRawJpegFiles(pair RawJpegPair) error {

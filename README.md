@@ -40,9 +40,11 @@ The GUI binary runs the same CLI when given a command, e.g. `gotohp upload ...`.
 
 ## RAW + JPEG pairing
 
-A RAW file and a JPEG that share a directory and a case-insensitive filename stem are uploaded as one item. The JPEG is the display primary; the RAW is uploaded alongside it with the same capture timestamp so Google Photos receives one shot instead of two unrelated files. Both components are checked for duplicates, and **Delete from host** removes both only after the pair succeeds.
+A RAW file and a JPEG that share a directory and a case-insensitive filename stem are uploaded as one item. The JPEG is the display primary; the RAW is uploaded alongside it. Both components are committed in one `CreateMediaItems` request with the same `estimatedCaptureTime`, filesystem timestamps, and filename stem so Google Photos receives one capture instead of two unrelated files. Both components are checked for duplicates, and **Delete from host** removes both only after the pair succeeds.
 
 Pairing is enabled by default. Disable it with the **Pair RAW + JPEG** setting or `--pair-raw-jpeg=false`. Recognized RAW extensions include `.nef`, `.dng`, `.cr2`, `.cr3`, `.arw`, `.orf`, `.raf`, `.rw2`, `.pef` and `.sr2`.
+
+Google Photos still owns the final grouping decision. Make sure **Stack similar photos** is enabled in Google Photos (Settings → Photos view); gotohp cannot change that account-level preference.
 
 ## Sign in
 

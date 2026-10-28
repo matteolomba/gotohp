@@ -570,6 +570,22 @@ func (a *Api) CommitLivePhoto(input LivePhotoCreateRequest) (string, error) {
 	return a.commitSerialized(serializedData)
 }
 
+func (a *Api) CommitMediaItem(input MediaItemCreateRequest) (string, error) {
+	serializedData, err := BuildMediaItemCreateMediaItemsRequest(input)
+	if err != nil {
+		return "", fmt.Errorf("build media item create request: %w", err)
+	}
+	return a.commitSerialized(serializedData)
+}
+
+func (a *Api) CommitRawJpeg(input RawJpegCreateRequest) (string, error) {
+	serializedData, err := BuildRawJpegCreateMediaItemsRequest(input)
+	if err != nil {
+		return "", fmt.Errorf("build RAW+JPEG create request: %w", err)
+	}
+	return a.commitSerialized(serializedData)
+}
+
 func (a *Api) ReconcileLivePhoto(input LivePhotoReconcileRequest) (string, error) {
 	serializedData, err := BuildLivePhotoReconcileMediaItemsRequest(input)
 	if err != nil {
