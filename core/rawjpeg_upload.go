@@ -39,14 +39,27 @@ func uploadRawJpegPair(
 	}
 	totalBytes := jpegInfo.Size() + rawInfo.Size()
 	displayName := filepath.Base(pair.JpegPath) + " + " + filepath.Base(pair.RawPath)
+	components := []UploadComponentStatus{
+		{FilePath: pair.JpegPath, FileName: filepath.Base(pair.JpegPath), Status: "hashing", BytesTotal: jpegInfo.Size()},
+		{FilePath: pair.RawPath, FileName: filepath.Base(pair.RawPath), Status: "hashing", BytesTotal: rawInfo.Size()},
+	}
+	componentSnapshot := func() []UploadComponentStatus {
+		return append([]UploadComponentStatus(nil), components...)
+	}
+	report := func(status, message string, uploadedBytes, total int64) {
+		reporter.ThreadStatus(ThreadStatus{
+			WorkerID:      workerID,
+			Status:        status,
+			FilePath:      pair.JpegPath,
+			FileName:      displayName,
+			Message:       message,
+			BytesUploaded: uploadedBytes,
+			BytesTotal:    total,
+			Components:    componentSnapshot(),
+		})
+	}
 
-	reporter.ThreadStatus(ThreadStatus{
-		WorkerID: workerID,
-		Status:   "hashing",
-		FilePath: pair.JpegPath,
-		FileName: displayName,
-		Message:  "Hashing RAW + JPEG pair...",
-	})
+	report("hashing", "Hashing RAW + JPEG pair...", 0, totalBytes)
 	jpegSHA1, err := CalculateSHA1(ctx, pair.JpegPath)
 	if err != nil {
 		return "", false, fmt.Errorf("hash RAW+JPEG JPEG: %w", err)
@@ -56,48 +69,42 @@ func uploadRawJpegPair(
 		return "", false, fmt.Errorf("hash RAW+JPEG RAW: %w", err)
 	}
 
-	reporter.ThreadStatus(ThreadStatus{
-		WorkerID: workerID,
-		Status:   "checking",
-		FilePath: pair.JpegPath,
-		FileName: displayName,
-		Message:  "Checking both RAW + JPEG components...",
-	})
+	components[0].Status = "checking"
+	components[1].Status = "checking"
+	report("checking", "Checking both RAW + JPEG components...", 0, totalBytes)
 	var jpegRemoteKey, rawRemoteKey string
 	if !opts.ForceUpload {
 		jpegRemoteKey, err = api.FindRemoteMediaByHash(jpegSHA1)
 		if err != nil {
-			reporter.ThreadStatus(ThreadStatus{
-				WorkerID: workerID,
-				Status:   "checking",
-				FilePath: pair.JpegPath,
-				FileName: displayName,
-				Message:  fmt.Sprintf("JPEG hash check warning: %v, proceeding with upload", err),
-			})
+			report("checking", fmt.Sprintf("JPEG hash check warning: %v, proceeding with upload", err), 0, totalBytes)
 			jpegRemoteKey = ""
 		}
 		rawRemoteKey, err = api.FindRemoteMediaByHash(rawSHA1)
 		if err != nil {
-			reporter.ThreadStatus(ThreadStatus{
-				WorkerID: workerID,
-				Status:   "checking",
-				FilePath: pair.JpegPath,
-				FileName: displayName,
-				Message:  fmt.Sprintf("RAW hash check warning: %v, proceeding with upload", err),
-			})
+			report("checking", fmt.Sprintf("RAW hash check warning: %v, proceeding with upload", err), 0, totalBytes)
 			rawRemoteKey = ""
 		}
 		if jpegRemoteKey != "" && rawRemoteKey != "" {
+			components[0].Status = "skipped"
+			components[0].BytesUploaded = jpegInfo.Size()
+			components[1].Status = "skipped"
+			components[1].BytesUploaded = rawInfo.Size()
 			reporter.TotalBytesDelta(-totalBytes)
-			reporter.ThreadStatus(ThreadStatus{
-				WorkerID: workerID,
-				Status:   "skipped",
-				FilePath: pair.JpegPath,
-				FileName: displayName,
-				Message:  "Skipped: both RAW and JPEG already exist remotely",
-			})
+			report("skipped", "Skipped: both RAW and JPEG already exist remotely. Enable Force Upload and re-upload to send them together.", 0, 0)
 			return "", true, nil
 		}
+	}
+	if jpegRemoteKey != "" {
+		components[0].Status = "skipped"
+		components[0].BytesUploaded = jpegInfo.Size()
+	} else {
+		components[0].Status = "pending"
+	}
+	if rawRemoteKey != "" {
+		components[1].Status = "skipped"
+		components[1].BytesUploaded = rawInfo.Size()
+	} else {
+		components[1].Status = "pending"
 	}
 
 	remainingBytes := totalBytes
@@ -114,29 +121,41 @@ func uploadRawJpegPair(
 	var jpegToken, rawToken ScottyFinalizeToken
 
 	if jpegRemoteKey == "" {
-		jpegToken, err = uploadRawJpegComponent(ctx, api, pair.JpegPath, pair.JpegPath, jpegInfo.Size(), jpegSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
+		jpegToken, err = uploadRawJpegComponent(ctx, api, pair.JpegPath, jpegInfo.Size(), jpegSHA1, func(bytesUploaded int64, attempt int) {
+			components[0].Status = "uploading"
+			components[0].BytesUploaded = bytesUploaded
+			message := "Uploading RAW + JPEG pair..."
+			if attempt > 1 {
+				message = fmt.Sprintf("Retrying JPEG component (attempt %d)...", attempt)
+			}
+			report("uploading", message, uploadedBytes+bytesUploaded, remainingBytes)
+		})
 		if err != nil {
 			return "", false, fmt.Errorf("upload RAW+JPEG JPEG component: %w", err)
 		}
+		components[0].Status = "completed"
+		components[0].BytesUploaded = jpegInfo.Size()
 		uploadedBytes += jpegInfo.Size()
 	}
 	if rawRemoteKey == "" {
-		rawToken, err = uploadRawJpegComponent(ctx, api, pair.RawPath, pair.JpegPath, rawInfo.Size(), rawSHA1, uploadedBytes, remainingBytes, workerID, displayName, reporter)
+		rawToken, err = uploadRawJpegComponent(ctx, api, pair.RawPath, rawInfo.Size(), rawSHA1, func(bytesUploaded int64, attempt int) {
+			components[1].Status = "uploading"
+			components[1].BytesUploaded = bytesUploaded
+			message := "Uploading RAW + JPEG pair..."
+			if attempt > 1 {
+				message = fmt.Sprintf("Retrying RAW component (attempt %d)...", attempt)
+			}
+			report("uploading", message, uploadedBytes+bytesUploaded, remainingBytes)
+		})
 		if err != nil {
 			return "", false, fmt.Errorf("upload RAW+JPEG RAW component: %w", err)
 		}
+		components[1].Status = "completed"
+		components[1].BytesUploaded = rawInfo.Size()
 		uploadedBytes += rawInfo.Size()
 	}
 
-	reporter.ThreadStatus(ThreadStatus{
-		WorkerID:      workerID,
-		Status:        "finalizing",
-		FilePath:      pair.JpegPath,
-		FileName:      displayName,
-		Message:       "Committing RAW + JPEG...",
-		BytesUploaded: uploadedBytes,
-		BytesTotal:    remainingBytes,
-	})
+	report("finalizing", "Committing RAW + JPEG...", uploadedBytes, remainingBytes)
 
 	switch {
 	case jpegRemoteKey == "" && rawRemoteKey == "":
@@ -198,34 +217,16 @@ func uploadRawJpegComponent(
 	ctx context.Context,
 	api rawJpegUploadAPI,
 	componentPath string,
-	progressPath string,
 	size int64,
 	hash []byte,
-	completedBytes int64,
-	totalBytes int64,
-	workerID int,
-	displayName string,
-	reporter UploadReporter,
+	onProgress func(bytesUploaded int64, attempt int),
 ) (ScottyFinalizeToken, error) {
 	uploadSession, err := api.GetUploadToken(base64.StdEncoding.EncodeToString(hash), size)
 	if err != nil {
 		return ScottyFinalizeToken{}, err
 	}
 	progress := func(bytesUploaded, _ int64, attempt int) {
-		message := "Uploading RAW + JPEG pair..."
-		if attempt > 1 {
-			message = fmt.Sprintf("Retrying RAW + JPEG component (attempt %d)...", attempt)
-		}
-		reporter.ThreadStatus(ThreadStatus{
-			WorkerID:      workerID,
-			Status:        "uploading",
-			FilePath:      progressPath,
-			FileName:      displayName,
-			Message:       message,
-			BytesUploaded: completedBytes + bytesUploaded,
-			BytesTotal:    totalBytes,
-			Attempt:       attempt,
-		})
+		onProgress(bytesUploaded, attempt)
 	}
 	return api.UploadFileWithProgress(ctx, componentPath, uploadSession, progress)
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { ThreadStatus } from '../utils/UploadManager'
+import type { ThreadStatus, UploadComponentStatus } from '../utils/UploadManager'
 import { Progress } from '@/components/ui/progress'
 
 const props = defineProps<{
@@ -54,6 +54,35 @@ const fileSizeDisplay = computed(() => {
 })
 
 const statusMessage = computed(() => props.thread.Message.replace(/^Error:\s*/, ''))
+
+function componentPercent(component: UploadComponentStatus): number {
+  if (component.Status === 'skipped' || component.Status === 'completed') {
+    return 100
+  }
+  if (!component.BytesTotal) {
+    return 0
+  }
+  return Math.round((component.BytesUploaded / component.BytesTotal) * 100)
+}
+
+function componentLabel(component: UploadComponentStatus): string {
+  switch (component.Status) {
+    case 'uploading':
+      return 'Uploading'
+    case 'hashing':
+      return 'Hashing'
+    case 'checking':
+      return 'Checking'
+    case 'completed':
+      return 'Done'
+    case 'skipped':
+      return 'Already uploaded'
+    case 'error':
+      return 'Error'
+    default:
+      return 'Pending'
+  }
+}
 </script>
 
 <template>
@@ -84,8 +113,37 @@ const statusMessage = computed(() => props.thread.Message.replace(/^Error:\s*/, 
       </span>
     </div>
 
-    <!-- Progress bar (only when uploading) -->
-    <template v-if="uploadPercent !== null">
+    <!-- Paired files: one card with a separate bar per component -->
+    <template v-if="thread.Components?.length">
+      <div class="mt-1.5 space-y-2 rounded-md border bg-muted/20 p-2">
+        <div
+          v-for="component in thread.Components"
+          :key="component.FilePath"
+        >
+          <div class="mb-1 flex items-center justify-between gap-2 text-[10px]">
+            <span
+              class="truncate"
+              :title="component.FilePath"
+            >
+              {{ component.FileName }}
+            </span>
+            <span class="shrink-0 text-muted-foreground">
+              {{ componentLabel(component) }}
+            </span>
+          </div>
+          <Progress
+            :model-value="componentPercent(component)"
+            class="h-1"
+          />
+          <div class="mt-0.5 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+            <span>{{ formatBytes(component.BytesUploaded) }}/{{ formatBytes(component.BytesTotal) }}</span>
+            <span>{{ componentPercent(component) }}%</span>
+          </div>
+        </div>
+      </div>
+    </template>
+    <!-- Single file: the existing aggregate bar -->
+    <template v-else-if="uploadPercent !== null">
       <Progress
         :model-value="uploadPercent"
         class="h-1 mb-1"

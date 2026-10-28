@@ -108,15 +108,24 @@ type FileUploadResult struct {
 	Paths        []string `json:"Paths"`
 }
 
-type ThreadStatus struct {
-	WorkerID      int    `json:"WorkerID"`
-	Status        string `json:"Status"` // "idle", "hashing", "checking", "uploading", "finalizing", "completed", "skipped", "error"
+type UploadComponentStatus struct {
 	FilePath      string `json:"FilePath"`
 	FileName      string `json:"FileName"`
-	Message       string `json:"Message"`
+	Status        string `json:"Status"`
 	BytesUploaded int64  `json:"BytesUploaded"`
 	BytesTotal    int64  `json:"BytesTotal"`
-	Attempt       int    `json:"Attempt"` // Current attempt number (1-based), 0 if not applicable
+}
+
+type ThreadStatus struct {
+	WorkerID      int                     `json:"WorkerID"`
+	Status        string                  `json:"Status"` // "idle", "hashing", "checking", "uploading", "finalizing", "completed", "skipped", "error"
+	FilePath      string                  `json:"FilePath"`
+	FileName      string                  `json:"FileName"`
+	Message       string                  `json:"Message"`
+	BytesUploaded int64                   `json:"BytesUploaded"`
+	BytesTotal    int64                   `json:"BytesTotal"`
+	Attempt       int                     `json:"Attempt"`    // Current attempt number (1-based), 0 if not applicable
+	Components    []UploadComponentStatus `json:"Components"` // Present for multi-file work items such as RAW+JPEG pairs
 }
 
 // Upload starts an upload run in the background. Progress is delivered through
@@ -755,7 +764,7 @@ func (m *UploadManager) runWorker(workerID int, workChan <-chan UploadWorkItem, 
 					skipReason = "Skipped because a Live Photo component already exists remotely"
 				} else if isRawJpegPair {
 					skipCode = "remote-raw-jpeg-pair-exists"
-					skipReason = "Skipped because both the RAW and JPEG already exist remotely"
+					skipReason = "Skipped because both the RAW and JPEG already exist remotely. Enable Force Upload and re-upload to send them together."
 				}
 				results <- FileUploadResult{
 					IsLivePhoto: isLivePhoto,

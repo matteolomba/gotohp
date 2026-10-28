@@ -46,6 +46,8 @@ Pairing is enabled by default. Disable it with the **Pair RAW + JPEG** setting o
 
 Google Photos still owns the final grouping decision. Make sure **Stack similar photos** is enabled in Google Photos (Settings → Photos view); gotohp cannot change that account-level preference.
 
+Already-uploaded pairs are skipped because both SHA-1 hashes exist remotely. To repair one, enable **Force Upload** and upload the pair again: gotohp re-sends both components in one `CreateMediaItems` request with the shared capture metadata, which is the app's best-effort path to group the existing items.
+
 ## Sign in
 
 ### Option 1 - Embedded setup

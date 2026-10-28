@@ -166,6 +166,21 @@ func TestUploadRawJpegPairUploadsBothAndDeletes(t *testing.T) {
 	if lastUpload.BytesTotal != totalBytes || lastUpload.BytesUploaded != totalBytes {
 		t.Fatalf("pair progress = %d/%d, want %d/%d", lastUpload.BytesUploaded, lastUpload.BytesTotal, totalBytes, totalBytes)
 	}
+	if len(lastUpload.Components) != 2 {
+		t.Fatalf("components = %+v, want 2", lastUpload.Components)
+	}
+	if lastUpload.Components[0].Status != "completed" || lastUpload.Components[1].Status != "uploading" {
+		t.Fatalf("component statuses = %q / %q, want completed / uploading", lastUpload.Components[0].Status, lastUpload.Components[1].Status)
+	}
+	var lastFinalizing ThreadStatus
+	for _, status := range reporter.statuses {
+		if status.Status == "finalizing" {
+			lastFinalizing = status
+		}
+	}
+	if len(lastFinalizing.Components) != 2 || lastFinalizing.Components[0].Status != "completed" || lastFinalizing.Components[1].Status != "completed" {
+		t.Fatalf("finalizing components = %+v, want both completed", lastFinalizing.Components)
+	}
 	for _, path := range []string{jpegPath, rawPath} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("%s still exists after upload with delete-from-host", path)
@@ -243,6 +258,15 @@ func TestUploadRawJpegPairUploadsOnlyMissingComponent(t *testing.T) {
 	}
 	if len(reporter.deltas) != 1 || reporter.deltas[0] != -int64(len("jpeg-bytes")) {
 		t.Fatalf("byte deltas = %v, want one -JPEG size", reporter.deltas)
+	}
+	var lastUpload ThreadStatus
+	for _, status := range reporter.statuses {
+		if status.Status == "uploading" {
+			lastUpload = status
+		}
+	}
+	if len(lastUpload.Components) != 2 || lastUpload.Components[0].Status != "skipped" || lastUpload.Components[1].Status != "uploading" {
+		t.Fatalf("components = %+v, want skipped JPEG and uploading RAW", lastUpload.Components)
 	}
 }
 
