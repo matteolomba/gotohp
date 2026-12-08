@@ -3,9 +3,11 @@ package core
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -37,6 +39,18 @@ func uploadRawJpegPair(
 	rawInfo, err := os.Stat(pair.RawPath)
 	if err != nil {
 		return "", false, fmt.Errorf("stat RAW+JPEG RAW: %w", err)
+	}
+	const documentedPhotoLimit = int64(200 * 1024 * 1024)
+	if jpegInfo.Size() > documentedPhotoLimit || rawInfo.Size() > documentedPhotoLimit {
+		reporter.Warning(PreflightWarning{
+			Paths: []string{pair.JpegPath, pair.RawPath},
+			Code:  "file-size-over-limit",
+			Message: fmt.Sprintf(
+				"File size may exceed Google Photos' 200 MB photo limit: JPEG %d MB, RAW %d MB",
+				jpegInfo.Size()/(1024*1024),
+				rawInfo.Size()/(1024*1024),
+			),
+		})
 	}
 	totalBytes := jpegInfo.Size() + rawInfo.Size()
 	displayName := filepath.Base(pair.JpegPath) + " + " + filepath.Base(pair.RawPath)
@@ -173,7 +187,7 @@ func uploadRawJpegPair(
 			UploadDeviceInfo: policy.UploadDeviceInfo,
 		})
 		if err != nil {
-			return "", false, fmt.Errorf("commit RAW+JPEG pair: %w", err)
+			return "", false, rawJpegPairCommitError(err, jpegInfo, rawInfo)
 		}
 	case jpegRemoteKey == "":
 		mediaKey, err = api.CommitMediaItem(MediaItemCreateRequest{
@@ -186,7 +200,7 @@ func uploadRawJpegPair(
 			UploadDeviceInfo: policy.UploadDeviceInfo,
 		})
 		if err != nil {
-			return "", false, fmt.Errorf("commit RAW+JPEG JPEG: %w", err)
+			return "", false, fmt.Errorf("commit JPEG %s (%d bytes): %w", jpegInfo.Name(), jpegInfo.Size(), err)
 		}
 	case rawRemoteKey == "":
 		if opts.UpdateExistingPhotosToRawJpeg {
@@ -200,7 +214,7 @@ func uploadRawJpegPair(
 				UploadQuality:    policy.UploadQuality,
 				UploadDeviceInfo: policy.UploadDeviceInfo,
 			}); err != nil {
-				return "", false, fmt.Errorf("attach RAW to existing JPEG: %w", err)
+				return "", false, fmt.Errorf("attach RAW %s (%d bytes) to existing JPEG %s (%d bytes): %w", rawInfo.Name(), rawInfo.Size(), jpegInfo.Name(), jpegInfo.Size(), err)
 			}
 		} else if _, err := api.CommitMediaItem(MediaItemCreateRequest{
 			Token:            rawToken,
@@ -211,7 +225,7 @@ func uploadRawJpegPair(
 			UploadQuality:    policy.UploadQuality,
 			UploadDeviceInfo: policy.UploadDeviceInfo,
 		}); err != nil {
-			return "", false, fmt.Errorf("commit RAW+JPEG RAW: %w", err)
+			return "", false, fmt.Errorf("commit RAW %s (%d bytes): %w", rawInfo.Name(), rawInfo.Size(), err)
 		}
 		mediaKey = jpegRemoteKey
 	}
@@ -262,4 +276,23 @@ func removeRawJpegFiles(pair RawJpegPair) error {
 		}
 	}
 	return nil
+}
+
+func rawJpegPairCommitError(err error, jpegInfo, rawInfo os.FileInfo) error {
+	var apiErr *CreateMediaItemsError
+	if errors.As(err, &apiErr) {
+		details := make([]string, 0, len(apiErr.Failures))
+		for _, failure := range apiErr.Failures {
+			name := fmt.Sprintf("response item %d", failure.Index)
+			switch failure.Index {
+			case 0:
+				name = "JPEG " + jpegInfo.Name()
+			case 1:
+				name = "RAW " + rawInfo.Name()
+			}
+			details = append(details, fmt.Sprintf("%s: %s", name, failure.Reason()))
+		}
+		return fmt.Errorf("commit RAW+JPEG pair (JPEG %d bytes, RAW %d bytes): %s", jpegInfo.Size(), rawInfo.Size(), strings.Join(details, "; "))
+	}
+	return fmt.Errorf("commit RAW+JPEG pair (JPEG %s, %d bytes; RAW %s, %d bytes): %w", jpegInfo.Name(), jpegInfo.Size(), rawInfo.Name(), rawInfo.Size(), err)
 }

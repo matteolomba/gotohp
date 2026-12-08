@@ -374,11 +374,15 @@ func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName
 // folderLevel selects how many parents above each file's directory supply the name.
 func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, uploads map[string]string, folderLevel int) {
 	mediaKeysByDir := groupUploadsByAlbumDirectory(uploads, folderLevel)
-
-	// Create an album for each directory
+	mediaKeysByAlbumName := make(map[string][]string)
 	for dirPath, mediaKeys := range mediaKeysByDir {
 		albumName := albumNameForDirectory(dirPath)
+		mediaKeysByAlbumName[albumName] = append(mediaKeysByAlbumName[albumName], mediaKeys...)
+	}
 
+	// One album per name in this run, even when several directories resolve to
+	// the same level name.
+	for albumName, mediaKeys := range mediaKeysByAlbumName {
 		albumKeys, err := albumManager.AddToAlbum(mediaKeys, albumName)
 		if err != nil {
 			m.logger.Error(fmt.Sprintf("failed to create album '%s': %v", albumName, err))

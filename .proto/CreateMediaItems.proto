@@ -54,7 +54,11 @@ message CreateMediaItemsResponse {
 }
 
 message CreateMediaItemResponseItem {
+  bytes upload_token = 1;
+  int32 code = 2;
   CreateMediaItemResult result_item = 3;
+  int32 invalid_argument_error_reason = 4;
+  int32 aborted_error_reason = 5;
 }
 
 message CreateMediaItemResult {

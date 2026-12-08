@@ -471,6 +471,23 @@ onUnmounted(() => {
             <Label class="text-muted-foreground">Failed: {{ uploadState.results.fail.length }}</Label>
             <Label class="text-muted-foreground">Skipped: {{ uploadState.results.skipped.length }}</Label>
             <Label class="text-muted-foreground">Warnings: {{ uploadState.results.warnings.length }}</Label>
+            <div
+              v-if="uploadState.results.fail.length"
+              class="w-full max-h-40 overflow-y-auto rounded-md border border-destructive/30 bg-destructive/5 p-2 text-left"
+            >
+              <p class="mb-1 text-xs font-medium text-destructive">
+                Failed uploads
+              </p>
+              <ul class="space-y-1">
+                <li
+                  v-for="(failure, index) in uploadState.results.fail"
+                  :key="index"
+                  class="text-[11px] leading-snug break-words text-destructive"
+                >
+                  {{ failure }}
+                </li>
+              </ul>
+            </div>
             <Button
               variant="outline"
               class="cursor-pointer select-none min-w-[125px]"

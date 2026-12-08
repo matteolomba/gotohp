@@ -678,20 +678,75 @@ func (a *Api) doCommitRequest(serializedData []byte) (mediaKey string, retryable
 	return mediaKey, false, nil
 }
 
-// parseCreateMediaItemsResponse decodes only the verified media-key path. The
-// generated minimal schema leaves every other private response field unknown,
-// so proto.Unmarshal preserves forward compatibility without guessing types.
+type MediaItemFailure struct {
+	Index                      int
+	UploadToken                []byte
+	Code                       int32
+	InvalidArgumentErrorReason int32
+	AbortedErrorReason         int32
+}
+
+func (f MediaItemFailure) Reason() string {
+	switch {
+	case f.InvalidArgumentErrorReason != 0:
+		return fmt.Sprintf("invalid argument reason %d", f.InvalidArgumentErrorReason)
+	case f.AbortedErrorReason != 0:
+		return fmt.Sprintf("aborted reason %d", f.AbortedErrorReason)
+	case f.Code != 0:
+		return fmt.Sprintf("Google error code %d", f.Code)
+	default:
+		return "media key missing"
+	}
+}
+
+type CreateMediaItemsError struct {
+	Failures []MediaItemFailure
+}
+
+func (e *CreateMediaItemsError) Error() string {
+	details := make([]string, 0, len(e.Failures))
+	for _, failure := range e.Failures {
+		details = append(details, fmt.Sprintf("item %d: %s (code=%d)", failure.Index, failure.Reason(), failure.Code))
+	}
+	return "upload rejected by API: " + strings.Join(details, "; ")
+}
+
+// parseCreateMediaItemsResponse returns the first media key and reports every
+// blueprint that came back without one. Callers that commit several files must
+// check the error even when a key is present, because a batch can partially fail.
 func parseCreateMediaItemsResponse(responseBytes []byte) (string, error) {
 	var response generated.CreateMediaItemsResponse
 	if err := proto.Unmarshal(responseBytes, &response); err != nil {
 		return "", fmt.Errorf("unmarshal create-media response: %w", err)
 	}
-	for _, item := range response.GetItem() {
-		if mediaKey := item.GetResultItem().GetMediaKey(); mediaKey != "" {
-			return mediaKey, nil
+	items := response.GetItem()
+	if len(items) == 0 {
+		return "", fmt.Errorf("upload rejected by API: empty response")
+	}
+	firstMediaKey := ""
+	failures := make([]MediaItemFailure, 0)
+	for index, item := range items {
+		mediaKey := item.GetResultItem().GetMediaKey()
+		if mediaKey != "" && firstMediaKey == "" {
+			firstMediaKey = mediaKey
+		}
+		if mediaKey == "" || item.GetCode() != 0 || item.GetInvalidArgumentErrorReason() != 0 || item.GetAbortedErrorReason() != 0 {
+			failures = append(failures, MediaItemFailure{
+				Index:                      index,
+				UploadToken:                item.GetUploadToken(),
+				Code:                       item.GetCode(),
+				InvalidArgumentErrorReason: item.GetInvalidArgumentErrorReason(),
+				AbortedErrorReason:         item.GetAbortedErrorReason(),
+			})
 		}
 	}
-	return "", fmt.Errorf("upload rejected by API: media key is empty or missing")
+	if len(failures) > 0 {
+		return firstMediaKey, &CreateMediaItemsError{Failures: failures}
+	}
+	if firstMediaKey == "" {
+		return "", fmt.Errorf("upload rejected by API: media key is empty or missing")
+	}
+	return firstMediaKey, nil
 }
 
 // CreateAlbum creates a new album with the given name and initial media items.

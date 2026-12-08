@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ type fakeRawJpegAPI struct {
 	reconcileCommits []RawJpegReconcileRequest
 	failPairCommit   bool
 	failSingleCommit bool
+	pairCommitErr    error
 }
 
 func (f *fakeRawJpegAPI) FindRemoteMediaByHash(hash []byte) (string, error) {
@@ -57,6 +59,9 @@ func (f *fakeRawJpegAPI) CommitMediaItem(input MediaItemCreateRequest) (string, 
 
 func (f *fakeRawJpegAPI) CommitRawJpeg(input RawJpegCreateRequest) (string, error) {
 	f.pairCommits = append(f.pairCommits, input)
+	if f.pairCommitErr != nil {
+		return "", f.pairCommitErr
+	}
 	if f.failPairCommit {
 		return "", errors.New("commit failed")
 	}
@@ -312,11 +317,39 @@ func TestUploadRawJpegPairReconcilesExistingJpeg(t *testing.T) {
 	if len(api.reconcileCommits) != 1 {
 		t.Fatalf("reconcile commits = %+v, want one", api.reconcileCommits)
 	}
+
 	if len(api.singleCommits) != 0 {
 		t.Fatalf("single commits = %+v, want none", api.singleCommits)
 	}
 	if got := api.reconcileCommits[0].JpegSHA1; !bytes.Equal(got, rawJpegTestSHA1(t, jpegPath)) {
 		t.Fatalf("reconcile JPEG SHA-1 does not match")
+	}
+}
+func TestUploadRawJpegPairNamesFailedComponent(t *testing.T) {
+	directory := t.TempDir()
+	jpegPath := writeRawJpegTestFile(t, directory, "IMG_0001.JPG", "jpeg-bytes")
+	rawPath := writeRawJpegTestFile(t, directory, "IMG_0001.NEF", "raw-bytes")
+	api := &fakeRawJpegAPI{pairCommitErr: &CreateMediaItemsError{Failures: []MediaItemFailure{{
+		Index:                      1,
+		InvalidArgumentErrorReason: 2,
+	}}}}
+
+	_, _, err := uploadRawJpegPair(
+		context.Background(),
+		api,
+		RawJpegPair{RawPath: rawPath, JpegPath: jpegPath},
+		testRawJpegPolicy(),
+		UploadOptions{},
+		1,
+		NopReporter{},
+	)
+	if err == nil {
+		t.Fatal("expected pair commit error")
+	}
+	for _, want := range []string{"RAW IMG_0001.NEF", "invalid argument reason 2", "JPEG 10 bytes", "RAW 9 bytes"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q does not contain %q", err, want)
+		}
 	}
 }
 

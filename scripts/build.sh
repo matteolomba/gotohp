@@ -45,14 +45,19 @@ for tool in go npm; do
 done
 
 if [[ ! -f build/windows/info.json ]]; then
-  cat >&2 <<'EOF'
+  if git cat-file -e HEAD:build/windows/info.json 2>/dev/null; then
+    mkdir -p build/windows
+    git show HEAD:build/windows/info.json > build/windows/info.json
+    echo "restored build/windows/info.json from HEAD (required by version.go)"
+  else
+    cat >&2 <<'EOF'
 missing build/windows/info.json
 
-version.go embeds that file, so it is required for every GUI build.
-Restore it from git:
-  git show HEAD:build/windows/info.json > build/windows/info.json
+version.go embeds that file, so it is required for every GUI build and it is
+not present in HEAD either. Restore it from the project's release metadata.
 EOF
-  exit 1
+    exit 1
+  fi
 fi
 
 if [[ "${SKIP_FRONTEND:-0}" != "1" ]]; then

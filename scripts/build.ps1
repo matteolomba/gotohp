@@ -9,7 +9,13 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
 if (-not (Test-Path "build/windows/info.json")) {
-    throw "missing build/windows/info.json; version.go embeds it. Restore it from git before building."
+    git cat-file -e HEAD:build/windows/info.json 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        throw "missing build/windows/info.json; version.go embeds it and HEAD does not contain it"
+    }
+    New-Item -ItemType Directory -Force build/windows | Out-Null
+    git show HEAD:build/windows/info.json | Set-Content -Encoding utf8 build/windows/info.json
+    Write-Host "restored build/windows/info.json from HEAD (required by version.go)"
 }
 
 if (-not $SkipFrontend) {

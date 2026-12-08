@@ -515,10 +515,14 @@ func (x *CreateMediaItemsResponse) GetItem() []*CreateMediaItemResponseItem {
 }
 
 type CreateMediaItemResponseItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ResultItem    *CreateMediaItemResult `protobuf:"bytes,3,opt,name=result_item,json=resultItem,proto3" json:"result_item,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"open.v1"`
+	UploadToken                []byte                 `protobuf:"bytes,1,opt,name=upload_token,json=uploadToken,proto3" json:"upload_token,omitempty"`
+	Code                       int32                  `protobuf:"varint,2,opt,name=code,proto3" json:"code,omitempty"`
+	ResultItem                 *CreateMediaItemResult `protobuf:"bytes,3,opt,name=result_item,json=resultItem,proto3" json:"result_item,omitempty"`
+	InvalidArgumentErrorReason int32                  `protobuf:"varint,4,opt,name=invalid_argument_error_reason,json=invalidArgumentErrorReason,proto3" json:"invalid_argument_error_reason,omitempty"`
+	AbortedErrorReason         int32                  `protobuf:"varint,5,opt,name=aborted_error_reason,json=abortedErrorReason,proto3" json:"aborted_error_reason,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *CreateMediaItemResponseItem) Reset() {
@@ -551,11 +555,39 @@ func (*CreateMediaItemResponseItem) Descriptor() ([]byte, []int) {
 	return file___proto_CreateMediaItems_proto_rawDescGZIP(), []int{7}
 }
 
+func (x *CreateMediaItemResponseItem) GetUploadToken() []byte {
+	if x != nil {
+		return x.UploadToken
+	}
+	return nil
+}
+
+func (x *CreateMediaItemResponseItem) GetCode() int32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
 func (x *CreateMediaItemResponseItem) GetResultItem() *CreateMediaItemResult {
 	if x != nil {
 		return x.ResultItem
 	}
 	return nil
+}
+
+func (x *CreateMediaItemResponseItem) GetInvalidArgumentErrorReason() int32 {
+	if x != nil {
+		return x.InvalidArgumentErrorReason
+	}
+	return 0
+}
+
+func (x *CreateMediaItemResponseItem) GetAbortedErrorReason() int32 {
+	if x != nil {
+		return x.AbortedErrorReason
+	}
+	return 0
 }
 
 type CreateMediaItemResult struct {
@@ -640,10 +672,14 @@ const file___proto_CreateMediaItems_proto_rawDesc = "" +
 	"\x04make\x18\x04 \x01(\tR\x04make\x12.\n" +
 	"\x13android_api_version\x18\x05 \x01(\x03R\x11androidApiVersion\"L\n" +
 	"\x18CreateMediaItemsResponse\x120\n" +
-	"\x04item\x18\x01 \x03(\v2\x1c.CreateMediaItemResponseItemR\x04item\"V\n" +
-	"\x1bCreateMediaItemResponseItem\x127\n" +
+	"\x04item\x18\x01 \x03(\v2\x1c.CreateMediaItemResponseItemR\x04item\"\x82\x02\n" +
+	"\x1bCreateMediaItemResponseItem\x12!\n" +
+	"\fupload_token\x18\x01 \x01(\fR\vuploadToken\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\x05R\x04code\x127\n" +
 	"\vresult_item\x18\x03 \x01(\v2\x16.CreateMediaItemResultR\n" +
-	"resultItem\"4\n" +
+	"resultItem\x12A\n" +
+	"\x1dinvalid_argument_error_reason\x18\x04 \x01(\x05R\x1ainvalidArgumentErrorReason\x120\n" +
+	"\x14aborted_error_reason\x18\x05 \x01(\x05R\x12abortedErrorReason\"4\n" +
 	"\x15CreateMediaItemResult\x12\x1b\n" +
 	"\tmedia_key\x18\x01 \x01(\tR\bmediaKey*i\n" +
 	"\rReconcileType\x12\x1a\n" +
