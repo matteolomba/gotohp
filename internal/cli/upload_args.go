@@ -43,7 +43,7 @@ func newUploadCommand() *cobra.Command {
 	f.Bool("pair-raw-jpeg", true, "pair RAW and JPEG files with the same filename (enabled by default)")
 	f.Bool("update-existing-photos-to-raw-jpeg", false, "attach RAW files to JPEGs that already exist in the library")
 	f.Bool("upload-incomplete-live-photos", false, "upload an unmatched Live Photo member as a single file")
-	f.Bool("update-existing-photos-to-live", false, "attach matching MOV files to existing photos")
+	f.Bool("update-existing-photos-to-live", false, "attach matching MOV/MP4 files to existing photos")
 	f.Bool("ignore-apple-metadata", false, "match Live Photo pairs by filename stem instead of Apple metadata")
 	f.StringP("log-level", "l", "info", "log level: debug, info, warn, error")
 	f.Bool("no-tui", false, "disable the interactive progress UI")

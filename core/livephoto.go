@@ -100,6 +100,15 @@ func classifyLivePhotoWork(paths []string, options LivePhotoClassificationOption
 		reader = fileLivePhotoMetadataReader{}
 	}
 
+	filenamePhotoKeys := make(map[string]bool)
+	if options.IgnoreAppleMetadata {
+		for _, path := range paths {
+			if livePhotoCandidateType(path) == "photo" {
+				filenamePhotoKeys[livePhotoFilenameMatchKey(path)] = true
+			}
+		}
+	}
+
 	candidatesByIdentifier := make(map[string]*livePhotoCandidates)
 	warnings := make([]PreflightWarning, 0)
 	for index, path := range paths {
@@ -124,6 +133,11 @@ func classifyLivePhotoWork(paths []string, options LivePhotoClassificationOption
 			candidates := candidatesForIdentifier(candidatesByIdentifier, strings.ToLower(identifier))
 			candidates.photos = append(candidates.photos, indexedLivePhotoMedia{path: path, index: index})
 		case "video":
+			// In filename mode only a video with a same-stem still can pair, so
+			// ordinary clips are neither probed nor warned about.
+			if options.IgnoreAppleMetadata && !filenamePhotoKeys[livePhotoFilenameMatchKey(path)] {
+				continue
+			}
 			metadata, err := reader.VideoLivePhotoMetadata(path)
 			if errors.Is(err, ErrContentIdentifierMissing) && !options.IgnoreAppleMetadata {
 				continue
@@ -133,10 +147,14 @@ func classifyLivePhotoWork(paths []string, options LivePhotoClassificationOption
 				continue
 			}
 			if !metadata.HasStillImageTime {
+				message := "video has a Live Photo content identifier but no still-image-time marker"
+				if options.IgnoreAppleMetadata {
+					message = "video matches a photo by filename but has no Live Photo still-image-time marker"
+				}
 				warnings = append(warnings, PreflightWarning{
 					Paths:   []string{path},
 					Code:    "missing-still-image-time",
-					Message: "video has a Live Photo content identifier but no still-image-time marker",
+					Message: message,
 				})
 				continue
 			}
@@ -259,7 +277,7 @@ func livePhotoCandidateType(path string) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".heic", ".heif", ".jpg", ".jpeg":
 		return "photo"
-	case ".mov":
+	case ".mov", ".mp4":
 		return "video"
 	default:
 		return ""
