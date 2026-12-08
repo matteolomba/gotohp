@@ -50,6 +50,10 @@ Already-uploaded pairs are skipped because both SHA-1 hashes exist remotely. To 
 
 **Update Existing Photos to RAW + JPEG** is a nested, default-off option (CLI: `--update-existing-photos-to-raw-jpeg`, requires `--pair-raw-jpeg`). When the JPEG already exists in Google Photos, gotohp uploads only the RAW and commits it with the existing JPEG's SHA-1 in `reconcileInfo`, mirroring the Live Photo repair path. Both local files are still required.
 
+## Albums
+
+Auto Album names albums from folders at the configured level. Album keys are cached per account in `albums.json` next to `gotohp.config`, so a later run adds to the same album instead of creating another one with the same name. If the cached album was deleted, gotohp falls back to creating it and refreshes the cache.
+
 ## Sign in
 
 ### Option 1 - Embedded setup

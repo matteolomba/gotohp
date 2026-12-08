@@ -339,7 +339,11 @@ func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName
 	// Check if AUTO mode is enabled
 	if albumAutoMode {
 		m.logger.Info("AUTO mode enabled, creating albums from directories", "folderLevel", albumFolderLevel)
-		m.createAlbumsFromDirectories(albumManager, uploads, albumFolderLevel)
+		var registry *AlbumRegistry
+		if path := albumRegistryPath(); path != "" {
+			registry = NewAlbumRegistry(path)
+		}
+		m.createAlbumsFromDirectories(albumManager, uploads, albumFolderLevel, registry)
 		return
 	}
 
@@ -372,7 +376,7 @@ func (m *UploadManager) handleAlbumCreation(uploads map[string]string, albumName
 
 // createAlbumsFromDirectories creates albums based on directory names (AUTO mode).
 // folderLevel selects how many parents above each file's directory supply the name.
-func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, uploads map[string]string, folderLevel int) {
+func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, uploads map[string]string, folderLevel int, registry *AlbumRegistry) {
 	mediaKeysByDir := groupUploadsByAlbumDirectory(uploads, folderLevel)
 	mediaKeysByAlbumName := make(map[string][]string)
 	for dirPath, mediaKeys := range mediaKeysByDir {
@@ -380,9 +384,21 @@ func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, 
 		mediaKeysByAlbumName[albumName] = append(mediaKeysByAlbumName[albumName], mediaKeys...)
 	}
 
+	account := selectedAccountEmail()
 	// One album per name in this run, even when several directories resolve to
 	// the same level name.
 	for albumName, mediaKeys := range mediaKeysByAlbumName {
+		if registry != nil {
+			if albumKey, ok := registry.Get(account, albumName); ok {
+				if _, err := albumManager.AddToAlbum(mediaKeys, albumKey); err == nil {
+					m.logger.Info(fmt.Sprintf("reused album '%s' (%s) for %d items", albumName, albumKey, len(mediaKeys)))
+					continue
+				} else {
+					m.logger.Warn(fmt.Sprintf("cached album '%s' (%s) is no longer usable: %v", albumName, albumKey, err))
+					_ = registry.Delete(account, albumName)
+				}
+			}
+		}
 		albumKeys, err := albumManager.AddToAlbum(mediaKeys, albumName)
 		if err != nil {
 			m.logger.Error(fmt.Sprintf("failed to create album '%s': %v", albumName, err))
@@ -391,6 +407,11 @@ func (m *UploadManager) createAlbumsFromDirectories(albumManager *AlbumManager, 
 				Error:     err.Error(),
 			})
 			continue
+		}
+		if registry != nil && len(albumKeys) > 0 {
+			if err := registry.Set(account, albumName, albumKeys[0]); err != nil {
+				m.logger.Warn(fmt.Sprintf("could not remember album '%s': %v", albumName, err))
+			}
 		}
 		m.logger.Info(fmt.Sprintf("created album '%s' with %d items, album keys: %v", albumName, len(mediaKeys), albumKeys))
 	}
